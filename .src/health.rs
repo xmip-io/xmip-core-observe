@@ -12,6 +12,8 @@
 
 use std::cmp::Ordering;
 
+use crate::snapshot::PAUSED_SEVERITY;
+
 /// The mood of a scope — observability-model.md section 6. A mood, not a color:
 /// this names what a human gets out of a thread, process, node or cluster, and
 /// a surface renders it however it likes (the GUI paints it). It is about the
@@ -116,6 +118,23 @@ impl Health {
             Health::Exhausted => "burnt",
             Health::Done => "red",
             Health::Holding => "orange",
+        }
+    }
+
+    /// The severity a record of the mood carries where its publisher
+    /// measures nothing finer: none while Fine, a start's under way — a
+    /// standby copying or catching up — a deliberate hold's
+    /// ([`PAUSED_SEVERITY`]), and the pain's. A node's own records carry
+    /// it, and so does what a gatherer says of a member's reach; until
+    /// 2026-12-03 the runtime's publication held it and the gatherer said
+    /// its own.
+    #[must_use]
+    pub const fn severity(self) -> u8 {
+        match self {
+            Health::Fine => 0,
+            Health::Working => 20,
+            Health::Paused => PAUSED_SEVERITY,
+            _ => 90,
         }
     }
 }
@@ -303,5 +322,15 @@ mod tests {
             records.map(|record| record.scope),
             [&holding, &severe, &done, &paused, &fine].map(String::as_str)
         );
+    }
+
+    #[test]
+    fn a_mood_measured_no_finer_carries_its_own_severity() {
+        assert_eq!(Health::Fine.severity(), 0);
+        assert_eq!(Health::Working.severity(), 20);
+        assert_eq!(Health::Paused.severity(), PAUSED_SEVERITY);
+        for pain in [Health::Stressed, Health::Exhausted, Health::Done] {
+            assert_eq!(pain.severity(), 90, "{pain:?}");
+        }
     }
 }

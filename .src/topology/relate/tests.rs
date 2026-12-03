@@ -205,7 +205,7 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
     snapshot.record_health(record(at(standby, "storage"), Health::Fine, "primary of 2"));
     snapshot.record_health(record(
         at(receiving, "storage"),
-        Health::Exhausted,
+        Health::Done,
         "no Storage node answers",
     ));
     snapshot.record_health(record(at(receiving, "receive/In"), Health::Fine, "serving"));
@@ -232,7 +232,7 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
         idle.evidence
     );
     let troubled = line(receiving, primary, Relation::WritesInto);
-    assert_eq!(troubled.state, Health::Exhausted);
+    assert_eq!(troubled.state, Health::Done);
     assert!(
         troubled.evidence.contains("Receive: In")
             && troubled.evidence.ends_with("no Storage node answers"),

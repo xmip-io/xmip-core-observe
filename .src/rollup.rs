@@ -124,13 +124,13 @@ mod tests {
     fn a_leaf_at_severity_zero_is_never_rolled_below_it() {
         let root = test_cluster().scope();
         let mut snapshot = Snapshot::new();
-        snapshot.record_health(recorded(0, "reached", Health::Exhausted, 0));
+        snapshot.record_health(recorded(0, "reached", Health::Done, 0));
         let rolled = nodes(&snapshot, &format!("{root}/"), 1, 9);
         assert_eq!(
             rolled.scope,
             format!("{root}/node"),
             "one branch, one scope"
         );
-        assert_eq!((rolled.health, rolled.severity), (Health::Exhausted, 0));
+        assert_eq!((rolled.health, rolled.severity), (Health::Done, 0));
     }
 }
