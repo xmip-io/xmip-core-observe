@@ -72,15 +72,10 @@ pub fn step_cost(
     })
 }
 
-/// A cost as a person reads it: whole milliseconds from ten up, tenths
-/// below.
+/// A cost as a person reads it, by the one rule for a time
+/// (`crate::pressure::said`).
 fn written(cost: Duration) -> String {
-    let millis = cost.as_secs_f64() * 1000.0;
-    if millis >= 10.0 {
-        format!("{millis:.0} ms")
-    } else {
-        format!("{millis:.1} ms")
-    }
+    crate::pressure::said(cost)
 }
 
 #[cfg(test)]

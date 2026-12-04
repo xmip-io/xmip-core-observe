@@ -360,10 +360,11 @@ impl Snapshot {
         }
     }
 
-    /// One kind of count, summed over everything at and beneath a scope. The
-    /// window is the union of the parts and the observation the oldest, so a
-    /// reader sees the staleness of the stalest part. `None` when nothing is
-    /// recorded.
+    /// One kind of count over everything at and beneath a scope, rolled up
+    /// as its kind reads (`Counted::rollup`): summed, or a time the longest
+    /// and room the least. The window is the union of the parts and the
+    /// observation the oldest, so a reader sees the staleness of the
+    /// stalest part. `None` when nothing is recorded.
     #[must_use]
     pub fn measure(&self, scope: &str, counted: Counted) -> Option<Count> {
         let within = Scope::new(scope);
@@ -377,7 +378,7 @@ impl Snapshot {
         Some(Count {
             scope: scope.to_string(),
             counted,
-            value: parts.iter().map(|count| count.value).sum(),
+            value: counted.rollup().of(parts.iter().map(|count| count.value))?,
             window_start_unix_nanos: parts
                 .iter()
                 .map(|count| count.window_start_unix_nanos)

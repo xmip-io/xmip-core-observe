@@ -14,6 +14,12 @@
 //! beside it on every point; a count as the value its window holds. Nothing
 //! here decides what a monitoring system alerts on: the mood already says
 //! what an operator should do.
+//!
+//! A figure's description is its meaning wherever it is shown: the line an
+//! exporter writes beside it and the tooltip a surface gives it
+//! ([`Figure::of`]; `doc/governance/ui-style.md` section 1). The pressure on
+//! what a node bounds is a figure of its own per kind (ADR-0076 clause 1),
+//! each a level.
 
 use crate::counted::Counted;
 use crate::health::Health;
@@ -97,8 +103,19 @@ const fn counted(
     }
 }
 
+/// A figure of the pressure on what a node bounds: a level, named by its
+/// kind's word.
+const fn pressed(
+    segments: &'static [&'static str],
+    unit: &'static str,
+    description: &'static str,
+    counted: Counted,
+) -> Figure {
+    self::counted(segments, unit, description, Kind::Gauge, counted)
+}
+
 /// Every figure, in the order an export writes them.
-pub const FIGURES: [Figure; 8] = [
+pub const FIGURES: [Figure; 18] = [
     Figure {
         segments: &["xmip", "health"],
         unit: "{mood}",
@@ -157,9 +174,86 @@ pub const FIGURES: [Figure; 8] = [
         Kind::Window,
         Counted::Failed,
     ),
+    pressed(
+        &["xmip", Counted::Threads.word()],
+        "{thread}",
+        "Threads of a pool at work now: a Receive Location's, the Send pool's or the Work \
+         pool's.",
+        Counted::Threads,
+    ),
+    pressed(
+        &["xmip", Counted::ThreadsMost.word()],
+        "{thread}",
+        "The most threads a pool may run at once, as [tuning] bounds it.",
+        Counted::ThreadsMost,
+    ),
+    pressed(
+        &["xmip", Counted::Places.word()],
+        "{place}",
+        "Places held now: arrivals a lane carries, Messages the Send pool holds in a lane, \
+         turns the Work pool holds.",
+        Counted::Places,
+    ),
+    pressed(
+        &["xmip", Counted::PlacesMost.word()],
+        "{place}",
+        "The most places of their kind held at once, as [tuning] bounds them.",
+        Counted::PlacesMost,
+    ),
+    pressed(
+        &["xmip", Counted::HeldBytes.word()],
+        "By",
+        "Bytes a byte budget holds now: of the Streams a lane carries, or of the Messages it \
+         sends.",
+        Counted::HeldBytes,
+    ),
+    pressed(
+        &["xmip", Counted::HeldBytesMost.word()],
+        "By",
+        "The most bytes a byte budget lets be held at once, as [tuning] bounds it.",
+        Counted::HeldBytesMost,
+    ),
+    pressed(
+        &["xmip", Counted::Waiting.word()],
+        "{work}",
+        "Work waiting for room now: for a thread, a place or room in a budget; at an \
+         admission, the queues holding Messages with no place.",
+        Counted::Waiting,
+    ),
+    pressed(
+        &["xmip", Counted::Waited.word()],
+        "ms",
+        "How long the work waiting longest for room has waited, in milliseconds: at an \
+         admission, the age of the oldest Message waiting at that stage.",
+        Counted::Waited,
+    ),
+    pressed(
+        &["xmip", Counted::Sync.word()],
+        "us",
+        "How long a Message sent waited for the Ledger's syncs, the fastest of the last \
+         five, in microseconds: its own file's and its share of Xmip Storage's.",
+        Counted::Sync,
+    ),
+    pressed(
+        &["xmip", Counted::Room.word()],
+        "By",
+        "The bytes the node may still write where its own Xmip Storage keeps its files; \
+         absent where it keeps none or its system cannot say.",
+        Counted::Room,
+    ),
 ];
 
 impl Figure {
+    /// The figure of what `counted` counts: its meaning is its description.
+    #[must_use]
+    pub fn of(counted: Counted) -> &'static Figure {
+        let at = FIGURES
+            .iter()
+            .position(|figure| figure.source == Source::Count(counted))
+            .unwrap_or(0);
+        &FIGURES[at]
+    }
+
     /// The name, its segments joined by `separator`.
     #[must_use]
     pub fn name(&self, separator: char) -> String {
@@ -180,8 +274,8 @@ impl Figure {
 ///
 /// An export writes figure after figure, and every figure's points carry
 /// their scope: asked of the snapshot once per figure, the counts were
-/// walked six times over, and a scope's text written once per figure it
-/// has — eight times for a scope with a mood and every count. Read here
+/// walked once per kind, sixteen times over, and a scope's text written
+/// once per figure it has. Read here
 /// once, an exporter writes each scope's text once ([`Reading::scopes`])
 /// and each point takes its scope's by [`Point::at`].
 pub struct Reading<'s> {
@@ -331,6 +425,18 @@ mod tests {
     }
 
     #[test]
+    fn every_pressure_figure_is_a_level_carrying_its_meaning() {
+        for kind in Counted::PRESSURE {
+            let figure = Figure::of(kind);
+            assert_eq!(figure.source, Source::Count(kind));
+            assert_eq!(figure.kind, Kind::Gauge, "{kind:?}");
+            assert!(figure.description.ends_with('.'), "{kind:?}");
+        }
+        assert_eq!(Figure::of(Counted::Waited).unit, "ms");
+        assert_eq!(Figure::of(Counted::Room).name('_'), "xmip_room_bytes");
+    }
+
+    #[test]
     fn a_mood_is_its_rank_with_its_word_and_a_severity_its_number() {
         let snapshot = snapshot();
         let mood: Vec<Point> = Reading::of(&snapshot).points(&FIGURES[0]).collect();
@@ -344,10 +450,7 @@ mod tests {
     #[test]
     fn a_count_is_its_window_and_reaches_only_its_own_figure() {
         let snapshot = snapshot();
-        let bytes = FIGURES
-            .iter()
-            .find(|figure| figure.unit == "By")
-            .expect("bytes");
+        let bytes = Figure::of(Counted::Bytes);
         let points: Vec<Point> = Reading::of(&snapshot).points(bytes).collect();
         assert_eq!(points.len(), 1);
         assert_eq!(
@@ -361,7 +464,7 @@ mod tests {
         assert_eq!(points[0].mood, None);
         let others: usize = FIGURES
             .iter()
-            .filter(|figure| figure.unit != "By")
+            .filter(|figure| figure.source != Source::Count(Counted::Bytes))
             .filter(|figure| matches!(figure.source, Source::Count(_)))
             .map(|figure| Reading::of(&snapshot).points(figure).len())
             .sum();

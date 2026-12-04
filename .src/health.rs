@@ -2,13 +2,14 @@
 //! which of two records is the worse: observability-model.md section 6 and
 //! ADR-0041, once.
 //!
-//! Every word, color name, rollup and order a surface shows for a mood is
-//! decided here and nowhere else. The runtime's cdylib forwards each to a
-//! surface over `xmip_operate.h` section 7 (`xmip_health_word_v1`,
-//! `xmip_health_named_v1`, `xmip_health_color_v1`, `xmip_health_rolled_v1`,
-//! `xmip_health_order_v1`), so `Xmip.Surface`, the PowerShell module and the
-//! GUI call these rather than keep a table of their own (ADR-0052, amendment
-//! 2026-09-24: one implementation, the surfaces call the runtime's exports).
+//! Every word, meaning, color name, rollup and order a surface shows for a
+//! mood is decided here and nowhere else. The runtime's cdylib forwards each
+//! to a surface over `xmip_operate.h` section 7 (`xmip_health_word_v1`,
+//! `xmip_health_meaning_v1`, `xmip_health_named_v1`, `xmip_health_color_v1`,
+//! `xmip_health_rolled_v1`, `xmip_health_order_v1`), so `Xmip.Surface`, the
+//! PowerShell module and the GUI call these rather than keep a table of their
+//! own (ADR-0052, amendment 2026-09-24: one implementation, the surfaces call
+//! the runtime's exports).
 
 use std::cmp::Ordering;
 
@@ -118,6 +119,30 @@ impl Health {
             Health::Exhausted => "burnt",
             Health::Done => "red",
             Health::Holding => "orange",
+        }
+    }
+
+    /// What the mood means, in one sentence (observability-model.md section
+    /// 6, ADR-0041): the tooltip every surface gives the mood beside its
+    /// evidence, and the line a text surface prints for it, so no surface
+    /// keeps the words of its own.
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Health::Fine => "Results are flowing, at ease.",
+            Health::Paused => "A deliberate hold: an operator paused it and is working on it.",
+            Health::Working => "Handling the load: work may wait, and it keeps up.",
+            Health::Stressed => {
+                "Strained: across the window, the work waiting never cleared; change the load."
+            }
+            Health::Exhausted => {
+                "Spent: strained with nothing left to grow into on this node; replace the hardware."
+            }
+            Health::Done => {
+                "Blocked or failed: one thing is stuck, a certificate, a secret, a folder or a \
+                 member that does not answer; fix it."
+            }
+            Health::Holding => "Something beneath is not Fine: drill in to the leaf that says why.",
         }
     }
 
@@ -239,6 +264,20 @@ mod tests {
             Health::ALL.map(Health::color),
             ["green", "slate", "blue", "yellow", "burnt", "red", "orange"]
         );
+    }
+
+    #[test]
+    fn every_mood_says_what_it_means_in_one_sentence_of_its_own() {
+        let meanings = Health::ALL.map(Health::meaning);
+
+        for (health, meaning) in Health::ALL.into_iter().zip(meanings) {
+            assert!(meaning.ends_with('.'), "{health:?}: {meaning}");
+            assert!(!meaning.contains(". "), "{health:?}: {meaning}");
+        }
+        for (at, meaning) in meanings.iter().enumerate() {
+            assert!(!meanings[at + 1..].contains(meaning), "{meaning}");
+        }
+        assert!(Health::Done.meaning().contains("does not answer"));
     }
 
     #[test]

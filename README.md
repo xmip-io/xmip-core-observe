@@ -155,6 +155,34 @@ and `Xmip.Surface`, the PowerShell module and the GUI call those exports
 rather than keep a copy; the System Tests write and read their files through
 `Publication` (ADR-0052, amendments 2026-09-24).
 
+## Pressure, and the moods said from it
+
+What a node bounds — each pool's threads, the Send pool's places, the
+Work pool's turns, each lane's carries and byte budgets — is read as a
+`Pressure` (`pressure`; ADR-0076 clause 1): what it holds, its most, the
+work waiting for room and how long the oldest has waited, in a `Unit` of
+threads, places or bytes, published as four figures at
+`<node>/pressure/<resource>` (`Pressure::counts`). Ten `Counted` kinds
+name them and the Ledger's sync time and the room left where Xmip Storage
+keeps its files beside them: `threads`, `threads_most`, `places`,
+`places_most`, `held_bytes`, `held_bytes_most`, `waiting`, `waited_ms`,
+`sync_us` and `room_bytes` (`Counted::PRESSURE`). Summed beneath a scope,
+a time is the longest and room the least (`Counted::rollup`, which
+`Snapshot::measure` reads by). A time is written for a person once,
+`pressure::said`, which advice uses too.
+
+The mood is `pressure::sustained`'s (clause 2): Fine while nothing waits
+for room, Working while work waits and the resource keeps up, whatever
+its queue holds; Stressed where, across the window, what waits never
+cleared, ends no smaller than it began and the oldest wait spans the
+window; Exhausted where it is Stressed and holds `exhausted_share` of its
+most. Never depth alone. `Sustained` keeps at most 64 readings of each
+resource across the window, which the publisher keeps from one
+publication to the next, as it keeps the topology's `Window`; the window
+and the share are `Limits`, the node's `[tuning] pressure_window` (a
+minute) and `exhausted_share` (ninety), whose defaults and reasons are
+`pressure::WINDOW` and `EXHAUSTED_SHARE`.
+
 ## What an operator's own monitoring reads
 
 A figure is what an exporter writes of a snapshot (`figure`): its name
@@ -163,7 +191,9 @@ level (`Kind::Gauge`) or a count over its window (`Kind::Window`), and
 its points, one per scope. `FIGURES` is every one — `xmip.health` (a
 mood by its rank, `Health::rank`, `fine` 0 to `holding` 6, its word
 beside it), `xmip.health.severity`, and one per `Counted` kind named by
-its word — and `Reading` reads a snapshot for an export in one pass: its
+its word, each pressure kind a level — and a figure's description is its
+meaning wherever it is shown, the line an exporter writes and a surface's
+tooltip (`Figure::of`). `Reading` reads a snapshot for an export in one pass: its
 scopes once each, in order, and each figure's points knowing which scope
 they are of (`Point::at`), so an exporter writes a scope's text once.
 Each exporter is a technology mounted beside this crate's source, which
