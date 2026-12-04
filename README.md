@@ -202,8 +202,8 @@ in its own format:
 
 | Technology | What it does |
 | --- | --- |
-| [`otlp`](https://github.com/IlleNilsson/xmip-core-observe-otlp) | OpenTelemetry metrics, protobuf over OTLP/HTTP, pushed on every change from a thread of its own |
-| [`prometheus`](https://github.com/IlleNilsson/xmip-core-observe-prometheus) | A scrape endpoint in the text exposition format 0.0.4, rendered at each scrape from the last snapshot |
+| [`otlp`](https://github.com/xmip-io/xmip-core-observe-otlp) | OpenTelemetry metrics, protobuf over OTLP/HTTP, pushed on every change from a thread of its own |
+| [`prometheus`](https://github.com/xmip-io/xmip-core-observe-prometheus) | A scrape endpoint in the text exposition format 0.0.4, rendered at each scrape from the last snapshot |
 
 `doc/architecture/observability-model.md` sections 6 and 7 govern it, and
 `architecture.toml` names the technologies.
