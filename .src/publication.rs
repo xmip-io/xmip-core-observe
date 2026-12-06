@@ -525,7 +525,7 @@ mod tests {
             application: "RoundTrip".to_string(),
             filter: "MessageType = 'json'".to_string(),
             state: crate::PauseState::Paused,
-            by: "ilian".to_string(),
+            by: "alice".to_string(),
             held: 4,
             ..Subscription::default()
         };

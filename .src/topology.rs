@@ -215,6 +215,23 @@ impl Ids {
 }
 
 impl TopologyNode {
+    /// The roles it says, each word as `node::NodeRole::named` reads it;
+    /// none where it says a word that is no role, as
+    /// `node::NodeRole::declared` refuses it. What it stands by
+    /// ([`layout`]) and is told a Storage node by ([`relate::carried`]).
+    #[must_use]
+    pub fn declared(&self) -> Vec<node::NodeRole> {
+        let mut said = Vec::new();
+        for word in self.roles.split([',', '+']).map(str::trim) {
+            match node::NodeRole::named(word) {
+                Some(role) => said.push(role),
+                None if word.is_empty() => {}
+                None => return Vec::new(),
+            }
+        }
+        said
+    }
+
     /// What `drawn` says of this thing taken in, as [`Topology::merge`]
     /// merges a node's own thing: all of it but its mood where this one's
     /// is worse, which keeps its evidence, its roles where it said none, and

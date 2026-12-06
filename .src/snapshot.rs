@@ -494,13 +494,13 @@ mod tests {
         snapshot.record_health(health(&orders, Health::Fine, 0));
         snapshot.record_count(count(&orders, 40));
 
-        let paused = snapshot.pause(&orders, "ilian", 2_000);
+        let paused = snapshot.pause(&orders, "alice", 2_000);
 
         assert_eq!(paused, 1);
         let record = &snapshot.health(&orders)[0];
         assert_eq!(record.health, Health::Paused);
         assert_eq!(record.severity, PAUSED_SEVERITY);
-        assert!(record.evidence.contains("ilian"));
+        assert!(record.evidence.contains("alice"));
         // A paused Location is doing nothing, so its count is gone and a fresh
         // one is dropped rather than recorded.
         assert!(snapshot.measure(&orders, Counted::Streams).is_none());
@@ -514,7 +514,7 @@ mod tests {
         let a = at("receive/a");
         snapshot.record_health(health(&a, Health::Done, 70));
 
-        snapshot.pause(&a, "ilian", 2_000);
+        snapshot.pause(&a, "alice", 2_000);
         assert_eq!(snapshot.worst(&a), Some(Health::Paused));
 
         let resumed = snapshot.resume(&a);
@@ -532,7 +532,7 @@ mod tests {
         snapshot.record_health(health(&at("receive/b"), Health::Fine, 0));
         snapshot.record_health(health(&c, Health::Fine, 0));
 
-        let paused = snapshot.pause(&at("receive"), "ilian", 2_000);
+        let paused = snapshot.pause(&at("receive"), "alice", 2_000);
 
         assert_eq!(paused, 2, "both receive locations, not the send one");
         assert!(snapshot.is_paused(&a));
@@ -546,7 +546,7 @@ mod tests {
         let mut snapshot = Snapshot::new();
         let a = at("receive/a");
         snapshot.record_health(health(&a, Health::Fine, 0));
-        snapshot.pause(&a, "ilian", 2_000);
+        snapshot.pause(&a, "alice", 2_000);
 
         snapshot.record_health(health(&a, Health::Fine, 0));
 
@@ -559,7 +559,7 @@ mod tests {
         let mut from = Snapshot::new();
         from.record_health(health(&a, Health::Done, 70));
         from.record_count(count(&at("receive/b"), 3));
-        from.pause(&a, "ilian", 2_000);
+        from.pause(&a, "alice", 2_000);
         from.record_dead_message(DeadMessage {
             node: node.clone(),
             message: "m-1".into(),
@@ -621,7 +621,7 @@ mod tests {
         let slashed = format!("{root}/receive/a/");
         assert_eq!(snapshot.worst(&slashed), Some(Health::Done));
         assert_eq!(
-            snapshot.pause(&format!("{name}/receive"), "ilian", 2_000),
+            snapshot.pause(&format!("{name}/receive"), "alice", 2_000),
             1
         );
         assert!(snapshot.is_paused(&format!("{root}/receive/a")));

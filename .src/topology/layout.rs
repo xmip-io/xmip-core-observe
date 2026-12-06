@@ -5,30 +5,36 @@
 //! still while the pulses move.
 //!
 //! ```text
-//!                  TX-Party   receiving    Storage      sending   RX-Party
-//! operation band                  OP (operational, monitoring, none)
-//! processing band                       PX  PX
-//! path rows        TX-Party 1   RX1     DS1 (the primary)    TX1   RX-Party 1
-//!                  TX-Party 2   RX2                          TX2   RX-Party 2
-//! standby rows                             DS2 (a standby)
+//!                  TX-Party   receiving   processing   sending   RX-Party
+//! operation band                    OP (operational, monitoring, none)
+//! path rows        TX-Party 1   RX1                    TX1       RX-Party 1
+//!                  TX-Party 2   RX2  ───►   EX1  ───►  TX2       RX-Party 2
+//!                  TX-Party 3   RX3                    TX3       RX-Party 3
 //! executing lane   (its Parties from the left)  EX  (to the right)
+//! storage band               DS1 (the primary) ──► DS2 (a standby)
 //! ```
 //!
-//! Storage first, then the stage roles, then the operation roles: a node
-//! declaring storage stands in the Storage column, the primary on the path
-//! row — the one reporting itself the primary as it runs, else the first
+//! Xmip in the middle, its receiving, processing and sending nodes on the
+//! path, and Xmip Storage beneath them as the support it is, as the
+//! Reference Environment map draws them (the owner, 2026-12-05: *I do not
+//! mind the DS nodes being there. It is just not the focus an Xmip user
+//! wants. Xmip in center and its RX, EX and TXs*; ADR-0052, amendment
+//! 2026-12-05). The stage roles first: a node serving
+//! one stage alone stands on the path rows in that stage's column —
+//! receiving, processing or sending — each column centered down the rows;
+//! executing, or two stage roles, in a lane of its own below, at the mean of
+//! its stages' columns. A node declaring storage stands in the storage band
+//! at the bottom, each in the middle of an equal share of it, the primary
+//! first — the one reporting itself the primary as it runs, else the first
 //! `[storage] nodes` lists, else the first the cluster declares, never by a
-//! name (amendment 2026-11-25) — and the others below it, half a column
-//! toward the sending side;
-//! one serving receive alone or send alone on the path row; processing alone
-//! over Storage; executing, or two stage roles, in a lane of its own below,
-//! at the mean of its stages' columns; anything else in the operation band
-//! on top, where its every line fans down, standing where its lines run
-//! clear of every other thing. A Party stands in its side's column beside
-//! what it faces. Within a column the order is the place in `[storage]
-//! nodes`, then the scope compared as bytes: an identifier that only makes
-//! the result deterministic, so renaming can reorder nodes within a column
-//! and never moves one across a column or a band.
+//! name (amendment 2026-11-25) — and its standbys to its right. Anything
+//! else stands in the operation band on
+//! top, where its every line fans down, standing where its lines run clear
+//! of every other thing. A Party stands in its side's column beside what it
+//! faces. Within a column the order is the place in `[storage] nodes`, then
+//! the scope compared as bytes: an identifier that only makes the result
+//! deterministic, so renaming can reorder nodes within a column and never
+//! moves one across a column or a band.
 //!
 //! Inside a node, its stages stand in path order: Receive, Work Process,
 //! Send. Anything else is set out in a grid in the order drawn.
@@ -53,15 +59,14 @@ pub use geometry::{CLEARANCE, clearance};
 pub enum Band {
     /// Operational, monitoring, development, none declared: on top.
     Operation,
-    /// Processing alone, over the Storage column.
-    Processing,
-    /// The path: receiving, the first-listed Storage node, sending, and the
-    /// Parties beside them.
+    /// The path: receiving, processing alone and sending, each in its
+    /// column, and the Parties beside them.
     Path,
-    /// The later-listed Storage nodes, below the first.
-    Standby,
-    /// Executing, or two stage roles: a path of its own below.
+    /// Executing, or two stage roles: a lane of its own below the path.
     Executing,
+    /// Xmip Storage, at the bottom: the primary first, its standbys to its
+    /// right.
+    Storage,
     /// Inside a node or a stage: what a drill shows.
     Inside,
 }
@@ -73,24 +78,24 @@ pub enum Column {
     TxParty,
     /// Receiving, and the Receive stage inside a node.
     Receiving,
-    /// Storage, and the Work Process stage inside a node.
-    Storage,
+    /// Processing alone, and the Work Process stage inside a node.
+    Processing,
     /// Sending, and the Send stage inside a node.
     Sending,
     /// The Parties the cluster delivers to.
     RxParty,
-    /// No one column: the operation band, the executing lane, a grid.
+    /// No one column: the operation band, the executing lane, the storage
+    /// band, a grid.
     Spanning,
 }
 
 impl Band {
     /// Every band, in the order the header numbers them.
-    pub const ALL: [Band; 6] = [
+    pub const ALL: [Band; 5] = [
         Band::Operation,
-        Band::Processing,
         Band::Path,
-        Band::Standby,
         Band::Executing,
+        Band::Storage,
         Band::Inside,
     ];
 }
@@ -100,7 +105,7 @@ impl Column {
     pub const ALL: [Column; 6] = [
         Column::TxParty,
         Column::Receiving,
-        Column::Storage,
+        Column::Processing,
         Column::Sending,
         Column::RxParty,
         Column::Spanning,
@@ -113,7 +118,7 @@ impl Column {
         match self {
             Self::TxParty => 0.0,
             Self::Receiving => 0.2,
-            Self::Storage | Self::Spanning => 0.5,
+            Self::Processing | Self::Spanning => 0.5,
             Self::Sending => 0.8,
             Self::RxParty => 1.0,
         }
@@ -183,14 +188,10 @@ fn placed(topology: &Topology, things: &[&TopologyNode]) -> Vec<Place> {
 /// Parties facing them are numbered by ([`super::party::facing`]).
 #[must_use]
 pub fn place_order(members: &[Member]) -> Vec<&Member> {
-    let first = super::relate::listed(members)
-        .first()
-        .map(|member| member.node.as_str());
     let mut ordered: Vec<(&Member, (Band, Column))> = members
         .iter()
         .map(|member| {
-            let (band, column, _) =
-                grid::by_roles(&member.roles, Some(member.node.as_str()) == first);
+            let (band, column, _) = grid::by_roles(&member.roles);
             (member, (band, column))
         })
         .collect();

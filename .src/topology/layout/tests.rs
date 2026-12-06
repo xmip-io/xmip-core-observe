@@ -109,17 +109,13 @@ fn each_node_stands_in_the_band_and_column_its_roles_give_it() {
     for member in &of {
         let at = &places[&format!("node/{}", member.node)];
         let expected = if member.declares(NodeRole::Storage) {
-            if member.storage_place == Some(0) {
-                (Band::Path, Column::Storage)
-            } else {
-                (Band::Standby, Column::Storage)
-            }
+            (Band::Storage, Column::Spanning)
         } else if member.declares(NodeRole::Receiving) {
             (Band::Path, Column::Receiving)
         } else if member.declares(NodeRole::Sending) {
             (Band::Path, Column::Sending)
         } else if member.declares(NodeRole::Processing) {
-            (Band::Processing, Column::Storage)
+            (Band::Path, Column::Processing)
         } else if member.declares(NodeRole::Executing) {
             (Band::Executing, Column::Spanning)
         } else {
@@ -206,28 +202,30 @@ fn swapped_roles_swap_places_and_the_listed_order_stacks_storage() {
     assert_eq!(column(&again, &sending), column(&first, &receiving));
 
     let reversed = stands(&drawn(&cluster(&same(), true), 0));
-    for member in of
+    let storing: Vec<String> = of
         .iter()
         .filter(|member| member.declares(NodeRole::Storage))
-    {
-        let id = format!("node/{}", member.node);
-        let (band, now) = (first[&id].band, reversed[&id].band);
-        let expected = if band == Band::Path {
-            Band::Standby
-        } else {
-            Band::Path
-        };
-        assert_eq!(now, expected, "{}", member.node);
-    }
+        .map(|member| format!("node/{}", member.node))
+        .collect();
+    let [one, other, ..] = storing.as_slice() else {
+        panic!("the test cluster lists two Storage nodes: {storing:?}");
+    };
+    let left = |places: &BTreeMap<String, Place>| places[one].x < places[other].x;
+    assert!(left(&first), "the first listed first");
+    assert!(
+        !left(&reversed),
+        "listed the other way, stacked the other way"
+    );
 }
 
 /// The owner, 2026-11-25: *Also the DS2 standby node is not shown*. The
-/// Storage node standing on the path is the one reporting itself the
-/// primary as it runs, whatever its place and its name; where none reports,
-/// the one listed first; where none is listed, the first the cluster
-/// declares — never the first by its name (ADR-0052, amendment 2026-11-25).
+/// Storage node standing first in the storage band is the one reporting
+/// itself the primary as it runs, whatever its place and its name; where
+/// none reports, the one listed first; where none is listed, the first the
+/// cluster declares — never the first by its name (ADR-0052, amendments
+/// 2026-11-25 and 2026-12-05).
 #[test]
-fn the_storage_node_reporting_itself_the_primary_stands_on_the_path_never_one_by_its_name() {
+fn the_storage_node_reporting_itself_the_primary_stands_first_never_one_by_its_name() {
     let of = cluster(&same(), false);
     let storing: Vec<String> = of
         .iter()
@@ -237,15 +235,15 @@ fn the_storage_node_reporting_itself_the_primary_stands_on_the_path_never_one_by
     let [first, second, ..] = storing.as_slice() else {
         panic!("the test cluster lists two Storage nodes: {storing:?}");
     };
-    let bands = |topology: &Topology| {
+    // Which of the two stands first, both in the storage band on one row.
+    let leading = |topology: &Topology| {
         let places = stands(topology);
-        (places[first].band, places[second].band)
+        let (one, other) = (&places[first], &places[second]);
+        assert_eq!((one.band, other.band), (Band::Storage, Band::Storage));
+        assert!((one.y - other.y).abs() < 1e-9, "{one:?} {other:?}");
+        if one.x < other.x { first } else { second }
     };
-    assert_eq!(
-        bands(&drawn(&of, 0)),
-        (Band::Path, Band::Standby),
-        "listed first"
-    );
+    assert_eq!(leading(&drawn(&of, 0)), first, "listed first");
 
     // The one listed second reports itself the primary, after a switchover.
     let mut switched = drawn(&of, 0);
@@ -256,7 +254,7 @@ fn the_storage_node_reporting_itself_the_primary_stands_on_the_path_never_one_by
             _ => None,
         };
     }
-    assert_eq!(bands(&switched), (Band::Standby, Band::Path), "reported");
+    assert_eq!(leading(&switched), second, "reported");
 
     // None listed and none reporting: the first the cluster declares, here
     // the second by its name.
@@ -265,11 +263,7 @@ fn the_storage_node_reporting_itself_the_primary_stands_on_the_path_never_one_by
         .rev()
         .map(|member| Member::new(&member.node, &member.roles, None))
         .collect();
-    assert_eq!(
-        bands(&drawn(&unlisted, 0)),
-        (Band::Standby, Band::Path),
-        "declared"
-    );
+    assert_eq!(leading(&drawn(&unlisted, 0)), second, "declared");
 }
 
 /// The map stands still while the pulses move: the same drawing with
@@ -311,10 +305,10 @@ fn traffic_never_moves_a_node() {
 /// Party facing each node, and with one to three Parties each facing every
 /// node on each side. The Reference Environment, the test cluster since
 /// 2026-11-28, has three nodes a column and a processing node between, and
-/// its operation node's lines to the first receiving and the last sending
-/// node pass a node at 0.044, under [`CLEARANCE`]: open problem 250.
+/// its operation node's lines fan down past them to every node: open
+/// problem 250.
 #[test]
-#[ignore = "open problem 250: the Reference Environment's operation lines pass two nodes"]
+#[ignore = "open problem 250: the Reference Environment's operation lines pass three nodes"]
 fn no_line_runs_through_a_node_it_does_not_join() {
     let of = cluster(&same(), false);
     for named in 0..=3 {
@@ -370,10 +364,12 @@ fn a_drill_lays_out_receive_work_process_and_send_in_path_order() {
         order,
         [
             ("receive", Column::Receiving),
-            ("process", Column::Storage),
+            ("process", Column::Processing),
             ("send", Column::Sending)
         ]
     );
     let only = layout(&drawn(&of, 0), &executing, &[&format!("{executing}/send")]);
     assert_eq!(only.len(), 1, "only what is shown");
 }
+
+mod map_order;

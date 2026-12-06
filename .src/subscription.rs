@@ -132,7 +132,7 @@ mod tests {
             node: test_cluster().node_scope(0),
             name: "structured".to_string(),
             state: PauseState::Paused,
-            by: "ilian".to_string(),
+            by: "alice".to_string(),
             held: 3,
             send_ports: vec!["Invoices to Party-A".to_string()],
             ..Subscription::default()

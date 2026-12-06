@@ -1,0 +1,132 @@
+//! The map's order: the Reference Environment stands as its map
+//! (ADR-0052, amendment 2026-12-05).
+
+use super::*;
+
+/// How far down the highest of `places` stands.
+fn top(places: &[&Place]) -> f64 {
+    places.iter().map(|one| one.y).fold(f64::MAX, f64::min)
+}
+
+/// How far down the lowest of `places` stands.
+fn bottom(places: &[&Place]) -> f64 {
+    places.iter().map(|one| one.y).fold(f64::MIN, f64::max)
+}
+
+/// Halfway between the highest and the lowest of `places`.
+fn middle(places: &[&Place]) -> f64 {
+    f64::midpoint(top(places), bottom(places))
+}
+
+/// The Reference Environment stands as the map the owner approved on
+/// 2026-12-05 (`Xmip-reference-environment.pptx`, its first slide): the
+/// operation band on top; the receiving nodes, the processing node and the
+/// sending nodes on the path, left to right, the processing node centered
+/// between them; the executing lane below; Xmip Storage at the bottom, the
+/// primary and its standby halving the row beneath the path; and the links
+/// stage to stage, receiving to processing to sending, none ending at
+/// Storage but what the primary copies to its standby and the operation
+/// band's (the owner, 2026-12-05: *Xmip in center and its RX, EX and TXs*;
+/// ADR-0052, amendment 2026-12-05). Run with `--nocapture`, it says where
+/// each node stands.
+#[test]
+fn the_reference_environment_stands_as_its_map() {
+    let of = cluster(&same(), false);
+    let topology = drawn(&of, 0);
+    let places = stands(&topology);
+    let at = |member: &Member| &places[&format!("node/{}", member.node)];
+    let mut said: Vec<String> = of
+        .iter()
+        .map(|member| {
+            let place = at(member);
+            format!("{} ({:.3}, {:.3})", member.node, place.x, place.y)
+        })
+        .collect();
+    said.sort();
+    eprintln!("{}", said.join(", "));
+    let all = |role: NodeRole| -> Vec<&Place> {
+        of.iter()
+            .filter(|member| member.declares(role))
+            .map(at)
+            .collect()
+    };
+    let (operating, executing) = (all(NodeRole::Operational), all(NodeRole::Executing));
+    let (receiving, processing) = (all(NodeRole::Receiving), all(NodeRole::Processing));
+    let (sending, storing) = (all(NodeRole::Sending), all(NodeRole::Storage));
+    let path: Vec<&Place> = [
+        receiving.as_slice(),
+        processing.as_slice(),
+        sending.as_slice(),
+    ]
+    .concat();
+    assert!(bottom(&operating) < top(&path), "the operation band on top");
+    assert!(
+        bottom(&path) < top(&executing),
+        "the executing lane below the path"
+    );
+    assert!(
+        bottom(&executing) < top(&storing),
+        "Xmip Storage at the bottom"
+    );
+    for (column, x) in [(&receiving, 0.2), (&processing, 0.5), (&sending, 0.8)] {
+        assert!(
+            column.iter().all(|one| (one.x - x).abs() < 1e-9),
+            "{column:?}"
+        );
+    }
+    assert!(
+        (middle(&processing) - middle(&receiving)).abs() < 1e-9
+            && (middle(&receiving) - middle(&sending)).abs() < 1e-9,
+        "the processing node centered between the receiving and the sending nodes"
+    );
+    let listed = crate::topology::relate::listed(&of);
+    let (primary, standby) = (at(listed[0]), at(listed[1]));
+    assert!(
+        (primary.y - standby.y).abs() < 1e-9
+            && (primary.x - 0.3).abs() < 1e-9
+            && (standby.x - 0.7).abs() < 1e-9,
+        "the primary and its standby halve the row: {primary:?} {standby:?}"
+    );
+    let band = |id: &str| places.get(id).map(|place| (place.band, place.column));
+    let mut handed = 0;
+    for link in &topology.links {
+        let ends = (band(&link.from), band(&link.to));
+        if link.relation == Relation::HandsWorkTo {
+            handed += 1;
+            assert!(
+                matches!(
+                    ends,
+                    (
+                        Some((Band::Path, Column::Receiving)),
+                        Some((Band::Path, Column::Processing))
+                    ) | (
+                        Some((Band::Path, Column::Processing)),
+                        Some((Band::Path, Column::Sending))
+                    )
+                ),
+                "stage to stage: {} {ends:?}",
+                link.id
+            );
+        }
+        let stored = [ends.0, ends.1]
+            .iter()
+            .any(|end| end.is_some_and(|(band, _)| band == Band::Storage));
+        assert!(
+            !stored
+                || matches!(
+                    link.relation,
+                    Relation::CopiesTo
+                        | Relation::Operates
+                        | Relation::Monitors
+                        | Relation::OperatesAndMonitors
+                ),
+            "into Storage: {}",
+            link.id
+        );
+    }
+    let along = processing.len() * (receiving.len() + sending.len());
+    assert_eq!(
+        handed, along,
+        "each receiving and sending node to the processing node"
+    );
+}

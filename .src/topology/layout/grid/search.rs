@@ -1,79 +1,45 @@
-//! Where across their bands the operation band and the processing band
-//! stand: every other band's lines pass through them on their way up, so
-//! they are moved, as little as may be, until those lines run clear. The
-//! search is bounded by the millisecond rule (CONTRIBUTING: over a
-//! millisecond beyond load is a defect): candidates nearest the middle are
-//! measured first and the first clear one taken, a candidate no clearer than
-//! one found is not measured further, and a band whose lines would pass more
-//! things than [`SEARCHED`] measures is not searched at all — a cluster that
-//! large cannot run every line clear of every node, and stands its operation
-//! band in the middle.
+//! Where across its band the operation band stands: its lines fan down to
+//! every other band, so each of its things is moved, as little as may be,
+//! until its lines run clear. The search is bounded by the millisecond rule
+//! (CONTRIBUTING: over a millisecond beyond load is a defect): candidates
+//! nearest the middle are measured first and the first clear one taken, a
+//! candidate no clearer than one found is not measured further, and a band
+//! whose lines would pass more things than [`SEARCHED`] measures is not
+//! searched at all — a cluster that large cannot run every line clear of
+//! every node, and stands its operation band in the middle.
 
-use super::{Band, Column, Place, TopologyNode, place, spread};
-use crate::topology::layout::geometry::{CLEARANCE, by_id, clearance, clearance_at};
-
-/// How far across the processing band may be shifted from over the Storage
-/// column, nearest first, so the operation band's lines pass it.
-const SHIFTS: [f64; 9] = [0.0, -0.05, 0.05, -0.1, 0.1, -0.15, 0.15, -0.2, 0.2];
+use super::{Band, Column, Place, SPREAD, TopologyNode, place, spread};
+use crate::topology::layout::geometry::{CLEARANCE, by_id, clearance_at};
 
 /// The most a band's search measures: a thing's lines times the things they
-/// may pass. The test cluster's operation node measures 8 lines past 15
+/// may pass. The test cluster's operation node measures 10 lines past 11
 /// things; one relating to every node of a cluster of 176 would measure
 /// 52,000, a hundred times over.
 const SEARCHED: usize = 2_000;
 
-/// The processing band shifted across by as little as lets every line run
-/// clear — or, where none does, run clearest — and the operation band's
-/// things each where their own lines run clear.
-pub(super) fn shifted(
-    mut fixed: Vec<Place>,
-    processing: &[Place],
+/// `stood` with the operation band's things each where its own lines run
+/// clear, at `y`.
+pub(super) fn operation(
+    mut stood: Vec<Place>,
     (operating, y): (&[&TopologyNode], f64),
     lines: &[(&str, &str)],
 ) -> Vec<Place> {
-    let places = fixed.len() + processing.len() + operating.len();
+    let places = stood.len() + operating.len();
     let bounded = operating
         .iter()
         .all(|thing| touching(lines, &thing.id) * places <= SEARCHED);
-    let shifts = if processing.is_empty() || !bounded {
-        &SHIFTS[..1]
-    } else {
-        &SHIFTS[..]
-    };
-    let mut best: Option<(f64, Vec<Place>)> = None;
-    for shift in shifts {
-        let mut stood = if shifts.len() == 1 {
-            std::mem::take(&mut fixed)
+    let mut taken: Vec<f64> = Vec::new();
+    for (index, thing) in operating.iter().enumerate() {
+        let default = spread(Column::Spanning.x(), index, operating.len());
+        let x = if bounded {
+            clearest(thing, (default, y), &stood, (lines, &taken))
         } else {
-            fixed.clone()
+            default
         };
-        stood.extend(processing.iter().map(|one| Place {
-            x: one.x + shift,
-            ..one.clone()
-        }));
-        let mut taken: Vec<f64> = Vec::new();
-        for (index, thing) in operating.iter().enumerate() {
-            let default = spread(Column::Spanning.x(), index, operating.len());
-            let x = if bounded {
-                clearest(thing, (default, y), &stood, (lines, &taken))
-            } else {
-                default
-            };
-            taken.push(x);
-            stood.push(place(thing, (x, y), Band::Operation, Column::Spanning));
-        }
-        if shifts.len() == 1 {
-            return stood;
-        }
-        let clear = clearance(&stood, lines).min(CLEARANCE);
-        if best.as_ref().is_none_or(|(kept, _)| clear > *kept) {
-            best = Some((clear, stood));
-        }
-        if clear >= CLEARANCE {
-            break;
-        }
+        taken.push(x);
+        stood.push(place(thing, (x, y), Band::Operation, Column::Spanning));
     }
-    best.map(|(_, stood)| stood).unwrap_or_default()
+    stood
 }
 
 /// How many of `lines` end at `id`.
@@ -100,7 +66,7 @@ fn clearest(
         return default;
     }
     let at = by_id(places);
-    let apart = super::SPREAD.min(1.0 / super::fraction(taken.len() + 1));
+    let apart = SPREAD.min(1.0 / super::fraction(taken.len() + 1));
     let free = |x: f64| taken.iter().all(|other| (other - x).abs() >= apart);
     let measured =
         |x: f64, bar: f64| clearance_at(&at, lines, (&thing.id, (x, y)), bar).min(CLEARANCE);

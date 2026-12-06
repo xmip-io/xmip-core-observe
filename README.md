@@ -17,6 +17,8 @@ every reader returns records in (`Standing`: the worse mood, then the higher
 severity, then the scope). `Counted` is what a count counts, with its word
 and the kind each stage of the message path counts (`at`).
 
+## The publication
+
 A publication is a snapshot as the file a surface reads: `Publication`
 writes it (`whole`: every count at the scope it was recorded at, so a
 reader sums what is beneath any scope — a roll's file and a node's alike) and reads
@@ -58,7 +60,11 @@ node's stages read in one pass over it. The drawing and the relations read
 through it and write each text once, into the drawn thing that keeps it
 (`topology::draw::joined`), and `merge_each` finds an id by a hash of its
 own, so a gatherer's view of a cluster drawing 176 things is assembled
-within a millisecond (ADR-0052, amendment 2026-11-14). Where the work at
+within a millisecond (ADR-0052, amendment 2026-11-14).
+
+## The topology
+
+Where the work at
 a scope came from and went is said here once too, `topology::from_to`, for
 every surface (`xmip_publication_from_to_v1`). The topology is drawn
 here too, once for every publisher (ADR-0052, amendment 2026-09-30):
@@ -75,31 +81,48 @@ runtime's `Running::publication`, which `xmip-service` writes) both draw
 through them, and each states its drawing over a window of its own.
 
 How the cluster's nodes are related is `topology::relate`, by role and the
-order of `[storage] nodes` and never by a name: every node not declaring
-storage *writes into* the first listed, which *hands work to* every node
-serving process or send and *copies to* each later-listed one; a node
-declaring operational or monitoring *operates* or *monitors* every other —
-each configured until traffic crosses it (`topology::Relation`; ADR-0052
-and ADR-0056, amendments 2026-11-13). Every link is named by one rule,
+order of `[storage] nodes` and never by a name, as the Reference
+Environment map draws it (ADR-0052, amendment 2026-12-05): work is handed
+from stage to stage, each node serving a stage *hands work to* each serving
+the next — receiving to processing, processing to sending, or receiving to
+sending where nothing but the executing lane processes — through Xmip
+Storage, the line saying the configured primary it is written into and the
+standby asked if that one is gone (`relate::handed_over`); the first listed
+*copies to* each later-listed one; a node declaring operational or
+monitoring *operates* or *monitors* every other — each configured until
+traffic crosses it (`topology::Relation`; ADR-0052 and ADR-0056, amendments
+2026-11-13). No line runs into Storage but the copy and the operation
+lines: what a Storage node measured, *writes into* and *hands work to*
+between it and each node, rides the hand-overs at that node
+(`relate::carried`, which both gatherers ask before their window states
+what moved), and stays drawn only where no hand-over reaches the node, the
+executing lane's. Every link is named by one rule,
 `topology::link_id(from, to, relation)`, so a configured relation and the
 traffic observed over it merge into one line, configured and observed
 (`Origin::joined`). Where each thing stands on the map is
-`topology::layout`, computed by the reader (`xmip_publication_layout_v1`):
-TX-Parties, receiving, Storage, sending, RX-Parties left to right, the
-operation band on top, processing over Storage, the primary on the path —
-the Storage node reporting itself the primary as it runs
-(`StorageStanding`), else
-the first listed, else the first declared — and standbys below it,
-executing in a lane of its own; never by traffic, never by a name.
-Its tests hold a renamed cluster to the same bands and columns, swapped
-roles to swapped places, and every line clear of the things it does not
-join. A node's throughput over time is `Curve`, the history file, and the
+`topology::layout`, computed by the reader (`xmip_publication_layout_v1`),
+the Reference Environment map's order: TX-Parties, receiving, processing,
+sending, RX-Parties left to right on the path, the processing node centered
+down it; the operation band on top; executing in a lane of its own below
+the path; and Xmip Storage at the bottom, the support beside the path, each
+Storage node in the middle of an equal share of the row, the primary first
+— the Storage node reporting itself the primary as it runs
+(`StorageStanding`), else the first listed, else the first declared — and
+its standbys to its right; never by traffic, never by a name.
+Its tests hold the Reference Environment to the map — the bands top to
+bottom, the columns, the links stage to stage and none into Storage — a
+renamed cluster to the same bands and columns, swapped roles to swapped
+places, and every line clear of the things it does not join, which the
+Reference Environment's operation lines are not (open problem 250). A
+node's throughput over time is `Curve`, the history file, and the
 recent items beneath a scope are `Recent`, the activity file; each is
 written and read here, as a publication is. What a reader does not know it
 decides here once — an unknown mood
 shows as Stressed, an unknown counted kind is skipped. Where a node
 publishes its capability, and how that record reads back, is `capability`,
 over `xmip-core-node`'s `Capability`.
+
+## What a publication carries for the operator's views
 
 A publication also carries the Subscriptions its nodes route by
 (`Subscription`: its configured name, filter, destination, the file and the
@@ -136,10 +159,12 @@ Event subscription pause, resume and remove, a Subscription pause and resume
 only, since it is added and removed in the TOML configuration, a Message in
 the Dead Message Queue (`dead-message`) replay only, and a Message that
 failed (`message`, by its Journey's identifier) retry and dismiss (`runtime-model.md`
-section 13, built 2026-10-04), at a Send Port or a Work Process alike
+section 13), at a Send Port or a Work Process alike
 (ADR-0066, amendment 2026-11-25).
 
-A scope is an Xmip URI, and the tree is its path (ADR-0027 clauses 3 and 4):
+## Scopes, the clock and the surfaces
+
+A scope is an Xmip uniform resource identifier (URI), and the tree is its path (ADR-0027 clauses 3 and 4):
 the snapshot and the activity log answer at and beneath a scope by
 `xmip-core-node`'s one rule, `node::Scope::contains`.
 
@@ -183,6 +208,19 @@ and the share are `Limits`, the node's `[tuning] pressure_window` (a
 minute) and `exhausted_share` (ninety), whose defaults and reasons are
 `pressure::WINDOW` and `EXHAUSTED_SHARE`.
 
+## Advice
+
+`advice` is the one shape every subject's advice takes: where it
+concerns, a sentence a person reads, and the figures it was read from.
+Nothing advised is refused. Nothing calls it yet: no node publishes
+advice and no surface shows it. `advice::step_cost` says what a
+step costs per Message and what would do the same work for less, and
+`advice::backlog::sequence_backlog` says how many Streams wait behind a Receive Location
+that carries one at a time and that a Correlation would spread them
+(ADR-0024 and ADR-0066, amendments 2026-10-22). ADR-0076 clause 4 moves
+both to `xmip-core-diagnose`, beside the capacity advice; decided, not
+built.
+
 ## What an operator's own monitoring reads
 
 A figure is what an exporter writes of a snapshot (`figure`): its name
@@ -202,7 +240,7 @@ in its own format:
 
 | Technology | What it does |
 | --- | --- |
-| [`otlp`](https://github.com/xmip-io/xmip-core-observe-otlp) | OpenTelemetry metrics, protobuf over OTLP/HTTP, pushed on every change from a thread of its own |
+| [`otlp`](https://github.com/xmip-io/xmip-core-observe-otlp) | OpenTelemetry metrics, Protocol Buffers over the OpenTelemetry Protocol (OTLP) on HTTP, pushed on every change from a thread of its own |
 | [`prometheus`](https://github.com/xmip-io/xmip-core-observe-prometheus) | A scrape endpoint in the text exposition format 0.0.4, rendered at each scrape from the last snapshot |
 
 `doc/architecture/observability-model.md` sections 6 and 7 govern it, and

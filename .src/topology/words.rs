@@ -178,10 +178,14 @@ worded!(Pattern, SendReceive, {
 /// and a Party.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Relation {
-    /// A node that does not declare storage, into the Storage node it
-    /// writes into: the first `[storage] nodes` lists.
+    /// A node into the Storage node it writes into, as that Storage node
+    /// measured it; on a cluster's map only where no hand-over carries it
+    /// (`relate::carried`), never configured.
     WritesInto,
-    /// That Storage node, to each node whose roles serve process or send.
+    /// A node serving a stage to each serving the next, through Xmip
+    /// Storage: receive to process, process to send (`relate::handed_over`).
+    /// A Storage node measures it from itself to each node it handed work
+    /// to, and a cluster's map carries that on the hand-overs.
     HandsWorkTo,
     /// The first-listed Storage node, to each later-listed one.
     CopiesTo,
@@ -207,8 +211,9 @@ worded!(Relation, Traffic, {
 
 /// Where a Storage node of several stands among them, as it reports itself
 /// while it runs (`persist`'s election; ADR-0056, amendment 2026-10-22):
-/// what its drawn node says beneath its label, and what stands it on the
-/// path or below it ([`super::layout`]), never its name or its place in a
+/// what its drawn node says beneath its label, and what stands it first in
+/// the storage band or right of the primary ([`super::layout`]), never its
+/// name or its place in a
 /// sort (the owner, 2026-11-25: *Also the DS2 standby node is not shown*;
 /// ADR-0052, amendment 2026-11-25). A word no standing is called reads as
 /// finding: neither the primary nor a standby it is known to be.

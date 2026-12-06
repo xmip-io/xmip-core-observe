@@ -6,27 +6,37 @@
 //!
 //! | Relation | From → to, by role |
 //! | --- | --- |
-//! | writes into | every member not declaring storage → the configured primary |
-//! | hands work to | the configured primary → every member serving process or send |
+//! | hands work to | each member serving a stage → each serving the next, through Xmip Storage ([`handed_over`]) |
 //! | copies to | the configured primary → each later-listed Storage node |
 //! | operates, monitors | a member declaring either → every other member |
 //!
-//! The configured primary is the Storage node `[storage] nodes` lists first
-//! (`runtime-model.md` section 3): the configured lines never move with a
-//! promotion, so after one the observed traffic draws at the new primary and
-//! the configured line stays dashed, which is the truth. Standbys are reached
-//! through *copies to*; every other node's line says which it asks if the
-//! primary is gone. Each relation is drawn configured, its volume zero, until
-//! traffic crosses it ([`super::Topology::merge`] joins the two by
-//! [`super::link_id`]). A relation's mood is the worse of its two ends'
-//! `<node>/reached` and `<node>/storage` records, with that record's words,
-//! so a node that cannot reach Storage shows a troubled line, never a calm
-//! one.
+//! Xmip's work runs from stage to stage, receive to process to send, and
+//! the map draws it so: no line runs from a node into Storage (the owner,
+//! 2026-12-05: *The major messaging takes place from external TXs handled
+//! by Xmip going to external RXs*; *The DSs are a support service to
+//! Xmip*; ADR-0052, amendment 2026-12-05).
+//! Every hand-over still goes through Xmip Storage, and says so: written
+//! into the configured primary, the Storage node `[storage] nodes` lists
+//! first (`runtime-model.md` section 3), and which standby is asked if the
+//! primary is gone. The configured lines never move with a promotion, so
+//! after one the configured words still name the first listed, which is the
+//! truth of the configuration. Standbys are reached through *copies to*.
+//! Each relation is drawn configured, its volume zero, until traffic
+//! crosses it ([`super::Topology::merge`] joins the two by
+//! [`super::link_id`]); what a Storage node measured between it and each
+//! node is carried on the hand-overs ([`carried`]). A relation's mood is the
+//! worse of its two ends' `<node>/reached` and `<node>/storage` records,
+//! with that record's words, so a node that cannot reach Storage shows a
+//! troubled line, never a calm one.
 //!
 //! The one pairing of stages the rig hands work along, receive to process to
 //! send ([`handed`]), is this module's too (ADR-0052, amendment 2026-09-19).
 //! A lone node's own publication draws no relation: relations are the
 //! cluster's facts, drawn wherever a cluster is.
+
+mod riding;
+
+pub use riding::carried;
 
 use std::collections::BTreeMap;
 
@@ -116,16 +126,11 @@ pub fn relations(root: &str, members: &[Member], snapshot: &Snapshot) -> Vec<Top
     };
     let mut links = Vec::new();
     if let Some(primary) = relating.listed.first() {
-        for member in members.iter().filter(|member| member.node != primary.node) {
-            if !member.declares(NodeRole::Storage) {
-                links.push(relating.storage(member, primary, Relation::WritesInto));
-            }
-            if member.serves(Stage::Process) || member.serves(Stage::Send) {
-                links.push(relating.storage(member, primary, Relation::HandsWorkTo));
-            }
+        for ends in handed_over(members) {
+            links.push(relating.hand_over(ends, primary));
         }
         for standby in relating.listed.iter().skip(1) {
-            links.push(relating.storage(standby, primary, Relation::CopiesTo));
+            links.push(relating.copies(primary, standby));
         }
     }
     for member in members {
@@ -160,23 +165,67 @@ fn operating(member: &Member) -> Option<Relation> {
 /// hand-off (`test/core/system-test`, `handoff.rs`) and the one pairing.
 #[must_use]
 pub fn handed(members: &[Member]) -> Vec<(String, Stage, String, Stage)> {
-    [
-        (Stage::Receive, Stage::Process),
-        (Stage::Process, Stage::Send),
-    ]
-    .into_iter()
-    .flat_map(|(from, to)| {
-        members
-            .iter()
-            .filter(move |sender| sender.serves(from))
-            .flat_map(move |sender| {
-                members
-                    .iter()
-                    .filter(move |receiver| receiver.serves(to))
-                    .map(move |receiver| (sender.node.clone(), from, receiver.node.clone(), to))
+    ALONG
+        .into_iter()
+        .flat_map(|step| paired(members, step, |_, _| true))
+        .map(|((sender, from), (receiver, to))| {
+            (sender.node.clone(), from, receiver.node.clone(), to)
+        })
+        .collect()
+}
+
+/// Every hand-over the map draws between two members, node to node: from
+/// each serving a stage and not the next to each serving the next and not
+/// the one before — receive to process, process to send — or, where no
+/// member serves process but one serving every stage, receive to send. A
+/// member serving every stage, the executing lane, keeps each hand-over
+/// within itself, and a Storage node is what every hand-over goes through,
+/// never an end of one (the owner, 2026-12-05: *Xmip in center and its RX,
+/// EX and TXs*).
+#[must_use]
+pub fn handed_over(members: &[Member]) -> Vec<(&Member, &Member)> {
+    let every = |one: &Member| Stage::ALL.into_iter().all(|stage| one.serves(stage));
+    let processing = members
+        .iter()
+        .any(|one| one.serves(Stage::Process) && !every(one));
+    let steps: &[(Stage, Stage)] = if processing {
+        &ALONG
+    } else {
+        &[(Stage::Receive, Stage::Send)]
+    };
+    steps
+        .iter()
+        .flat_map(|&(from, to)| {
+            paired(members, (from, to), move |sender, receiver| {
+                !sender.serves(to) && !receiver.serves(from)
             })
-    })
-    .collect()
+        })
+        .map(|((sender, _), (receiver, _))| (sender, receiver))
+        .collect()
+}
+
+/// The stages work is handed along, each to the next.
+const ALONG: [(Stage, Stage); 2] = [
+    (Stage::Receive, Stage::Process),
+    (Stage::Process, Stage::Send),
+];
+
+/// Each member serving `from` paired with each serving `to`, in the order
+/// they are given, where `kept` holds of the two.
+fn paired(
+    members: &[Member],
+    (from, to): (Stage, Stage),
+    kept: impl Fn(&Member, &Member) -> bool + Copy,
+) -> impl Iterator<Item = ((&Member, Stage), (&Member, Stage))> {
+    members
+        .iter()
+        .filter(move |sender| sender.serves(from))
+        .flat_map(move |sender| {
+            members
+                .iter()
+                .filter(move |receiver| receiver.serves(to) && kept(sender, receiver))
+                .map(move |receiver| ((sender, from), (receiver, to)))
+        })
 }
 
 /// What the relations are drawn from.
@@ -240,50 +289,57 @@ impl<'a> Known<'a> {
 }
 
 impl<'a> Relating<'a> {
-    /// A relation over Xmip Storage between `member` and `storage`, the
-    /// configured primary — or, copied to, the standby `member`.
-    fn storage(&self, member: &Member, primary: &Member, relation: Relation) -> TopologyLink {
-        let (from, to) = match relation {
-            Relation::WritesInto => (member, primary),
-            _ => (primary, member),
-        };
+    /// The hand-over from `from` to `to`, through Xmip Storage: written
+    /// into `primary`, the configured primary, what is placed on each end's
+    /// stages, and which standby is asked if the primary is gone — the
+    /// relation to Storage kept as the line's words, never as a line of its
+    /// own.
+    fn hand_over(&self, (from, to): (&Member, &Member), primary: &Member) -> TopologyLink {
         let standbys: Vec<&str> = self
             .listed
             .iter()
             .skip(1)
             .map(|standby| standby.node.as_str())
-            .filter(|standby| *standby != member.node)
             .collect();
-        let asked = match (relation, standbys.as_slice()) {
-            (Relation::CopiesTo, _) | (_, []) => String::new(),
-            (_, [one]) => format!("; {one}, a standby, is asked if {} is gone", primary.node),
-            (_, many) => format!(
+        let asked = match standbys.as_slice() {
+            [] => String::new(),
+            [one] => format!("; {one}, a standby, is asked if {} is gone", primary.node),
+            many => format!(
                 "; {}, standbys, are asked if {} is gone",
                 many.join(", "),
                 primary.node
             ),
         };
-        let placed = match relation {
-            Relation::CopiesTo => "",
-            _ => self
-                .known
+        let placed = |member: &Member| {
+            self.known
                 .get(member.node.as_str())
-                .map_or("", |known| known.placed.as_str()),
+                .map_or("", |known| known.placed.as_str())
         };
-        let pattern = match relation {
-            Relation::CopiesTo => Pattern::Streaming,
-            _ => Pattern::PublishConsume,
-        };
+        let relation = Relation::HandsWorkTo;
         let said = joined(&[
             &from.node,
             " ",
             relation.name(),
             " ",
             &to.node,
-            placed,
+            " through ",
+            XMIP_STORAGE,
+            ", written into ",
+            &primary.node,
+            placed(from),
+            placed(to),
             &asked,
         ]);
-        self.link((from, to), relation, (pattern, XMIP_STORAGE), said)
+        let over = (Pattern::PublishConsume, XMIP_STORAGE);
+        self.link((from, to), relation, over, said)
+    }
+
+    /// What the configured primary copies to `standby`.
+    fn copies(&self, primary: &Member, standby: &Member) -> TopologyLink {
+        let relation = Relation::CopiesTo;
+        let said = joined(&[&primary.node, " ", relation.name(), " ", &standby.node]);
+        let over = (Pattern::Streaming, XMIP_STORAGE);
+        self.link((primary, standby), relation, over, said)
     }
 
     /// A relation over the operate listener from `member` to `other`.

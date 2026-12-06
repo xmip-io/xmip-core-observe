@@ -12,22 +12,19 @@ use crate::topology::draw::label;
 use crate::topology::{NodeKind, StorageStanding, TopologyNode};
 use beside::beside;
 use rows::Rows;
-use search::shifted;
+use search::operation;
 
-/// Half a column: how far a standby stands toward the sending side, so the
-/// executing lane's lines rise beside the standbys and not through them.
-const HALF_COLUMN: f64 = 0.15;
-
-/// How far apart two things of one band stand across it.
+/// How far apart two things of the operation band or the executing lane
+/// stand across it.
 const SPREAD: f64 = 0.15;
+
+/// Where the storage band begins across the map and how wide it is: from
+/// before the receiving column to past the sending column, as the
+/// Reference Environment map draws its Storage row beneath the path.
+const STORAGE: (f64, f64) = (0.1, 0.8);
 
 /// How far apart two Parties of one side stand down it, at least.
 const PARTY_GAP: f64 = 0.12;
-
-/// The gap below the processing band, in rows: near the Storage node it is
-/// handed work by, so its own lines are short and the operation band's
-/// lines pass it wide.
-const BELOW_PROCESSING: f64 = 0.7;
 
 /// Where each thing of a cluster stands: its nodes by their roles, the
 /// Parties beside what they face, the operation band where its lines run
@@ -39,36 +36,42 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
     // Each thing's roles, read once.
     let declared: Vec<(&TopologyNode, Vec<NodeRole>)> = standing
         .iter()
-        .map(|thing| (*thing, roles(thing)))
+        .map(|thing| (*thing, thing.declared()))
         .collect();
     let primary = primary(&declared);
     let mut stood: Vec<(&TopologyNode, Band, Column, f64)> = declared
         .iter()
         .map(|(thing, roles)| {
-            let (band, column, x) = by_roles(roles, Some(thing.id.as_str()) == primary);
+            let (band, column, x) = by_roles(roles);
             (*thing, band, column, x)
         })
         .collect();
+    // The primary first in the storage band, the only band it stands in.
+    let later = |thing: &TopologyNode| Some(thing.id.as_str()) != primary;
     stood.sort_by(|one, other| {
-        (one.1, one.2, listed(one.0)).cmp(&(other.1, other.2, listed(other.0)))
+        (one.1, one.2, later(one.0), listed(one.0)).cmp(&(
+            other.1,
+            other.2,
+            later(other.0),
+            listed(other.0),
+        ))
     });
     let rows = Rows::of(&stood);
     let mut fixed: Vec<Place> = Vec::new();
-    let mut processing: Vec<Place> = Vec::new();
     for (band, column) in bands_and_columns(&stood) {
         let group: Vec<&(&TopologyNode, Band, Column, f64)> = stood
             .iter()
             .filter(|one| (one.1, one.2) == (band, column))
             .collect();
+        let count = group.len();
         for (index, (thing, _, _, x)) in group.iter().enumerate() {
             let (x, y) = match band {
-                Band::Path | Band::Standby => (*x, rows.y(band, index)),
-                _ => (spread(*x, index, group.len()), rows.y(band, 0)),
+                Band::Path => (*x, rows.y(band, index, count)),
+                Band::Storage => (shared(index, count), rows.y(band, 0, 1)),
+                _ => (spread(*x, index, count), rows.y(band, 0, 1)),
             };
-            match band {
-                Band::Operation => {}
-                Band::Processing => processing.push(place(thing, (x, y), band, column)),
-                _ => fixed.push(place(thing, (x, y), band, column)),
+            if band != Band::Operation {
+                fixed.push(place(thing, (x, y), band, column));
             }
         }
     }
@@ -77,8 +80,8 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
         .filter(|one| one.1 == Band::Operation)
         .map(|one| one.0)
         .collect();
-    let y = rows.y(Band::Operation, 0);
-    let mut places = shifted(fixed, &processing, (&operating, y), lines);
+    let y = rows.y(Band::Operation, 0, 1);
+    let mut places = operation(fixed, (&operating, y), lines);
     places.extend(beside(&parties, &places, lines));
     places
 }
@@ -95,11 +98,7 @@ pub(super) fn inside(things: &[&TopologyNode]) -> Vec<Place> {
         return things
             .iter()
             .filter_map(|thing| {
-                let column = match stage(thing)? {
-                    Stage::Receive => Column::Receiving,
-                    Stage::Process => Column::Storage,
-                    Stage::Send => Column::Sending,
-                };
+                let column = column(stage(thing)?);
                 Some(place(thing, (column.x(), 0.5), Band::Inside, column))
             })
             .collect();
@@ -120,21 +119,6 @@ pub(super) fn inside(things: &[&TopologyNode]) -> Vec<Place> {
         .collect()
 }
 
-/// The roles a drawn node says, each word as `node::NodeRole::named` reads
-/// it, once per thing; none where it says a word that
-/// is no role, as `node::NodeRole::declared` refuses it.
-fn roles(thing: &TopologyNode) -> Vec<NodeRole> {
-    let mut said = Vec::new();
-    for word in thing.roles.split([',', '+']).map(str::trim) {
-        match NodeRole::named(word) {
-            Some(role) => said.push(role),
-            None if word.is_empty() => {}
-            None => return Vec::new(),
-        }
-    }
-    said
-}
-
 /// What orders things within one column: the place in `[storage] nodes`,
 /// one listed nowhere after, then the scope and the id as bytes.
 fn listed(thing: &TopologyNode) -> (bool, Option<u32>, &[u8], &[u8]) {
@@ -146,12 +130,13 @@ fn listed(thing: &TopologyNode) -> (bool, Option<u32>, &[u8], &[u8]) {
     )
 }
 
-/// The Storage node standing on the path, of those `declared`: the one that
-/// reports itself the primary as it runs ([`TopologyNode::standing`]); where
-/// none does, the one `[storage] nodes` lists first; where none is listed,
-/// the first drawn, as the cluster declares them. Never by a name: until
-/// 2026-11-25 the first by its scope's bytes stood there where no place was
-/// said (the owner, 2026-11-25: *Also the DS2 standby node is not shown*).
+/// The Storage node standing first in the storage band, of those
+/// `declared`: the one that reports itself the primary as it runs
+/// ([`TopologyNode::standing`]); where none does, the one `[storage] nodes`
+/// lists first; where none is listed, the first drawn, as the cluster
+/// declares them. Never by a name: until 2026-11-25 the first by its
+/// scope's bytes stood there where no place was said (the owner,
+/// 2026-11-25: *Also the DS2 standby node is not shown*).
 fn primary<'a>(declared: &[(&'a TopologyNode, Vec<NodeRole>)]) -> Option<&'a str> {
     let storing = || {
         declared
@@ -168,23 +153,13 @@ fn primary<'a>(declared: &[(&'a TopologyNode, Vec<NodeRole>)]) -> Option<&'a str
 }
 
 /// The band, the column and where across a node declaring `roles` stands —
-/// storage, then the stage roles, then the rest — `first` where it is the
-/// Storage node standing on the path.
-pub(super) fn by_roles(roles: &[NodeRole], first: bool) -> (Band, Column, f64) {
+/// storage, then the stage roles, then the rest: a Storage node in the
+/// storage band, where [`cluster`] orders it among the others.
+pub(super) fn by_roles(roles: &[NodeRole]) -> (Band, Column, f64) {
     if roles.contains(&NodeRole::Storage) {
-        return if first {
-            (Band::Path, Column::Storage, Column::Storage.x())
-        } else {
-            let x = Column::Storage.x() + HALF_COLUMN;
-            (Band::Standby, Column::Storage, x)
-        };
+        return (Band::Storage, Column::Spanning, Column::Spanning.x());
     }
     let served = Stage::ALL.map(|stage| roles.iter().any(|role| role.stages().contains(&stage)));
-    let column = |stage: Stage| match stage {
-        Stage::Receive => Column::Receiving,
-        Stage::Process => Column::Storage,
-        Stage::Send => Column::Sending,
-    };
     let stages = || {
         Stage::ALL
             .into_iter()
@@ -193,13 +168,21 @@ pub(super) fn by_roles(roles: &[NodeRole], first: bool) -> (Band, Column, f64) {
             .map(|(stage, _)| stage)
     };
     match (stages().count(), stages().next()) {
-        (1, Some(Stage::Process)) => (Band::Processing, Column::Storage, Column::Storage.x()),
         (1, Some(one)) => (Band::Path, column(one), column(one).x()),
         (0, _) | (_, None) => (Band::Operation, Column::Spanning, Column::Spanning.x()),
         (many, _) => {
             let mean = stages().map(|stage| column(stage).x()).sum::<f64>() / fraction(many);
             (Band::Executing, Column::Spanning, mean)
         }
+    }
+}
+
+/// The column a stage stands in, on the path and inside a node alike.
+const fn column(stage: Stage) -> Column {
+    match stage {
+        Stage::Receive => Column::Receiving,
+        Stage::Process => Column::Processing,
+        Stage::Send => Column::Sending,
     }
 }
 
@@ -216,6 +199,13 @@ fn spread(x: f64, index: usize, count: usize) -> f64 {
     let across = fraction(count.saturating_sub(1));
     let offset = fraction(index) - across / 2.0;
     SPREAD.min(1.0 / across.max(1.0)).mul_add(offset, x)
+}
+
+/// The `index`th of `count` Storage nodes: each in the middle of an equal
+/// share of the storage band, as DS1 and DS2 halve the map's Storage row.
+fn shared(index: usize, count: usize) -> f64 {
+    let (left, wide) = STORAGE;
+    (fraction(index) + 0.5).mul_add(wide / fraction(count.max(1)), left)
 }
 
 /// `thing` at `(x, y)`.
