@@ -371,7 +371,7 @@ mod tests {
             cluster.node(0).name.as_str(),
         );
         let mut snapshot = Snapshot::new();
-        let declares = Capability::of(&[NodeRole::Receiving, NodeRole::Processing]).evidence();
+        let declares = Capability::of(&[NodeRole::Receiving, NodeRole::WorkProcessing]).evidence();
         for (leaf, health, evidence) in [
             ("capability", Health::Fine, declares.as_str()),
             ("system-process", Health::Fine, "alive: pid 7"),

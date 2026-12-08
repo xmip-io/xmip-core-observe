@@ -20,11 +20,12 @@ fn middle(places: &[&Place]) -> f64 {
 
 /// The Reference Environment stands as the map the owner approved on
 /// 2026-12-05 (`Xmip-reference-environment.pptx`, its first slide): the
-/// operation band on top; the receiving nodes, the processing node and the
-/// sending nodes on the path, left to right, the processing node centered
-/// between them; the executing lane below; Xmip Storage at the bottom, the
-/// primary and its standby halving the row beneath the path; and the links
-/// stage to stage, receiving to processing to sending, none ending at
+/// operation band on top; the receiving nodes, the work-processing node and
+/// the sending nodes on the path, left to right, the work-processing node
+/// centered between them; the combined lane below; Xmip Storage at the
+/// bottom, the primary and its standby halving the row beneath the path; and
+/// the links stage to stage, receiving to work processing to sending, none
+/// ending at
 /// Storage but what the primary copies to its standby and the operation
 /// band's (the owner, 2026-12-05: *Xmip in center and its RX, EX and TXs*;
 /// ADR-0052, amendment 2026-12-05). Run with `--nocapture`, it says where
@@ -50,9 +51,25 @@ fn the_reference_environment_stands_as_its_map() {
             .map(at)
             .collect()
     };
-    let (operating, executing) = (all(NodeRole::Operational), all(NodeRole::Executing));
-    let (receiving, processing) = (all(NodeRole::Receiving), all(NodeRole::Processing));
-    let (sending, storing) = (all(NodeRole::Sending), all(NodeRole::Storage));
+    // The nodes serving `stage` and no other: the path's.
+    let alone = |stage: Stage| -> Vec<&Place> {
+        of.iter()
+            .filter(|member| {
+                Stage::ALL
+                    .into_iter()
+                    .all(|one| member.serves(one) == (one == stage))
+            })
+            .map(at)
+            .collect()
+    };
+    let combined: Vec<&Place> = of
+        .iter()
+        .filter(|member| member.serves_every_stage())
+        .map(at)
+        .collect();
+    let (operating, storing) = (all(NodeRole::Operational), all(NodeRole::Storage));
+    let (receiving, processing) = (alone(Stage::Receive), alone(Stage::Process));
+    let sending = alone(Stage::Send);
     let path: Vec<&Place> = [
         receiving.as_slice(),
         processing.as_slice(),
@@ -61,11 +78,11 @@ fn the_reference_environment_stands_as_its_map() {
     .concat();
     assert!(bottom(&operating) < top(&path), "the operation band on top");
     assert!(
-        bottom(&path) < top(&executing),
-        "the executing lane below the path"
+        bottom(&path) < top(&combined),
+        "the combined lane below the path"
     );
     assert!(
-        bottom(&executing) < top(&storing),
+        bottom(&combined) < top(&storing),
         "Xmip Storage at the bottom"
     );
     for (column, x) in [(&receiving, 0.2), (&processing, 0.5), (&sending, 0.8)] {
@@ -77,7 +94,7 @@ fn the_reference_environment_stands_as_its_map() {
     assert!(
         (middle(&processing) - middle(&receiving)).abs() < 1e-9
             && (middle(&receiving) - middle(&sending)).abs() < 1e-9,
-        "the processing node centered between the receiving and the sending nodes"
+        "the work-processing node centered between the receiving and the sending nodes"
     );
     let listed = crate::topology::relate::listed(&of);
     let (primary, standby) = (at(listed[0]), at(listed[1]));
@@ -98,9 +115,9 @@ fn the_reference_environment_stands_as_its_map() {
                     ends,
                     (
                         Some((Band::Path, Column::Receiving)),
-                        Some((Band::Path, Column::Processing))
+                        Some((Band::Path, Column::WorkProcessing))
                     ) | (
-                        Some((Band::Path, Column::Processing)),
+                        Some((Band::Path, Column::WorkProcessing)),
                         Some((Band::Path, Column::Sending))
                     )
                 ),
@@ -127,6 +144,6 @@ fn the_reference_environment_stands_as_its_map() {
     let along = processing.len() * (receiving.len() + sending.len());
     assert_eq!(
         handed, along,
-        "each receiving and sending node to the processing node"
+        "each receiving and sending node to the work-processing node"
     );
 }

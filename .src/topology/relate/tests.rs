@@ -69,8 +69,9 @@ fn alone(members: &[Member], stage: Stage) -> Vec<String> {
 
 /// The owner, 2026-12-05: *The major messaging takes place from external
 /// TXs handled by Xmip going to external RXs*. Work is handed over
-/// from stage to stage — each receiving node to the processing node, which
-/// hands to each sending node — the executing node keeping its own; no line
+/// from stage to stage — each receiving node to the work-processing node,
+/// which hands to each sending node — the node serving every stage keeping
+/// its own; no line
 /// runs into Storage but what the primary copies to its standby and the
 /// operation band's, and each hand-over says the primary it is written into.
 #[test]
@@ -192,13 +193,13 @@ fn a_renamed_cluster_is_related_the_same() {
 #[test]
 fn swapped_roles_swap_relations() {
     let members = cluster(&|name| name.to_string());
-    let one = declaring(&members, NodeRole::Receiving)[0].to_string();
-    let other = declaring(&members, NodeRole::Processing)[0].to_string();
+    let one = alone(&members, Stage::Receive)[0].clone();
+    let other = alone(&members, Stage::Process)[0].clone();
     let swapped: Vec<Member> = members
         .iter()
         .map(|member| {
             let roles = if member.node == one {
-                vec![NodeRole::Processing]
+                vec![NodeRole::WorkProcessing]
             } else if member.node == other {
                 vec![NodeRole::Receiving]
             } else {
@@ -236,16 +237,17 @@ fn record(scope: String, health: Health, evidence: &str) -> HealthRecord {
 }
 
 /// The configured words name the first listed whatever was promoted, an
-/// idle processing node's hand-over says nothing is placed on it, and a
+/// idle work-processing node's hand-over says nothing is placed on it, and a
 /// node that cannot reach Storage has troubled hand-overs, saying why.
 #[test]
 fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_trouble() {
     let members = cluster(&|name| name.to_string());
     let storing = listed(&members);
     let (primary, standby) = (&storing[0].node, &storing[1].node);
-    let processing = declaring(&members, NodeRole::Processing)[0];
-    let receiving = declaring(&members, NodeRole::Receiving)[0];
-    let sending = declaring(&members, NodeRole::Sending)[0];
+    let [processing, receiving, sending] = [Stage::Process, Stage::Receive, Stage::Send]
+        .map(|stage| alone(&members, stage)[0].clone());
+    let (processing, receiving, sending) =
+        (processing.as_str(), receiving.as_str(), sending.as_str());
     let mut snapshot = Snapshot::new();
     let at = |name: &str, leaf: &str| format!("{}/node/{name}/{leaf}", root());
     snapshot.record_health(record(at(standby, "storage"), Health::Fine, "primary of 2"));
@@ -299,13 +301,13 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
 /// from receiving straight to sending; a member serving every stage hands
 /// nothing over and is handed nothing.
 #[test]
-fn with_nothing_processing_receiving_hands_to_sending_and_the_executing_lane_keeps_its_own() {
+fn with_nothing_processing_receiving_hands_to_sending_and_the_combined_lane_keeps_its_own() {
     let test = test_cluster();
     let name = |at: usize| test.node(at).name.clone();
     let members = [
         Member::new(&name(0), &[NodeRole::Receiving], None),
         Member::new(&name(1), &[NodeRole::Sending], None),
-        Member::new(&name(2), &[NodeRole::Executing], None),
+        Member::new(&name(2), &Stage::ALL.map(NodeRole::serving), None),
     ];
     let pairs: Vec<(&str, &str)> = handed_over(&members)
         .into_iter()

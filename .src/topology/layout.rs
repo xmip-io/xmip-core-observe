@@ -5,25 +5,26 @@
 //! still while the pulses move.
 //!
 //! ```text
-//!                  TX-Party   receiving   processing   sending   RX-Party
+//!                  TX-Party   receiving   work processing   sending   RX-Party
 //! operation band                    OP (operational, monitoring, none)
-//! path rows        TX-Party 1   RX1                    TX1       RX-Party 1
-//!                  TX-Party 2   RX2  ───►   EX1  ───►  TX2       RX-Party 2
-//!                  TX-Party 3   RX3                    TX3       RX-Party 3
-//! executing lane   (its Parties from the left)  EX  (to the right)
+//! path rows        TX-Party 1   RX1                         TX1       RX-Party 1
+//!                  TX-Party 2   RX2  ───►      WP1     ───►  TX2       RX-Party 2
+//!                  TX-Party 3   RX3                         TX3       RX-Party 3
+//! combined lane    (its Parties from the left)  WP  (to the right)
 //! storage band               DS1 (the primary) ──► DS2 (a standby)
 //! ```
 //!
-//! Xmip in the middle, its receiving, processing and sending nodes on the
-//! path, and Xmip Storage beneath them as the support it is, as the
+//! Xmip in the middle, its receiving, work-processing and sending nodes on
+//! the path, and Xmip Storage beneath them as the support it is, as the
 //! Reference Environment map draws them (the owner, 2026-12-05: *I do not
 //! mind the DS nodes being there. It is just not the focus an Xmip user
 //! wants. Xmip in center and its RX, EX and TXs*; ADR-0052, amendment
 //! 2026-12-05). The stage roles first: a node serving
 //! one stage alone stands on the path rows in that stage's column —
-//! receiving, processing or sending — each column centered down the rows;
-//! executing, or two stage roles, in a lane of its own below, at the mean of
-//! its stages' columns. A node declaring storage stands in the storage band
+//! receiving, work processing or sending — each column centered down the
+//! rows; a node serving more than one stage, in the combined lane of its own
+//! below, at the mean of its stages' columns. A node declaring storage stands
+//! in the storage band
 //! at the bottom, each in the middle of an equal share of it, the primary
 //! first — the one reporting itself the primary as it runs, else the first
 //! `[storage] nodes` lists, else the first the cluster declares, never by a
@@ -59,11 +60,12 @@ pub use geometry::{CLEARANCE, clearance};
 pub enum Band {
     /// Operational, monitoring, development, none declared: on top.
     Operation,
-    /// The path: receiving, processing alone and sending, each in its
+    /// The path: receiving, work processing and sending, each alone in its
     /// column, and the Parties beside them.
     Path,
-    /// Executing, or two stage roles: a lane of its own below the path.
-    Executing,
+    /// A node serving more than one stage: the combined lane, of its own
+    /// below the path.
+    Combined,
     /// Xmip Storage, at the bottom: the primary first, its standbys to its
     /// right.
     Storage,
@@ -78,13 +80,13 @@ pub enum Column {
     TxParty,
     /// Receiving, and the Receive stage inside a node.
     Receiving,
-    /// Processing alone, and the Work Process stage inside a node.
-    Processing,
+    /// Work processing alone, and the Work Process stage inside a node.
+    WorkProcessing,
     /// Sending, and the Send stage inside a node.
     Sending,
     /// The Parties the cluster delivers to.
     RxParty,
-    /// No one column: the operation band, the executing lane, the storage
+    /// No one column: the operation band, the combined lane, the storage
     /// band, a grid.
     Spanning,
 }
@@ -94,7 +96,7 @@ impl Band {
     pub const ALL: [Band; 5] = [
         Band::Operation,
         Band::Path,
-        Band::Executing,
+        Band::Combined,
         Band::Storage,
         Band::Inside,
     ];
@@ -105,7 +107,7 @@ impl Column {
     pub const ALL: [Column; 6] = [
         Column::TxParty,
         Column::Receiving,
-        Column::Processing,
+        Column::WorkProcessing,
         Column::Sending,
         Column::RxParty,
         Column::Spanning,
@@ -118,7 +120,7 @@ impl Column {
         match self {
             Self::TxParty => 0.0,
             Self::Receiving => 0.2,
-            Self::Processing | Self::Spanning => 0.5,
+            Self::WorkProcessing | Self::Spanning => 0.5,
             Self::Sending => 0.8,
             Self::RxParty => 1.0,
         }

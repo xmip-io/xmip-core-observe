@@ -84,8 +84,8 @@ How the cluster's nodes are related is `topology::relate`, by role and the
 order of `[storage] nodes` and never by a name, as the Reference
 Environment map draws it (ADR-0052, amendment 2026-12-05): work is handed
 from stage to stage, each node serving a stage *hands work to* each serving
-the next — receiving to processing, processing to sending, or receiving to
-sending where nothing but the executing lane processes — through Xmip
+the next — receiving to work processing, work processing to sending, or
+receiving to sending where nothing but the combined lane processes — through Xmip
 Storage, the line saying the configured primary it is written into and the
 standby asked if that one is gone (`relate::handed_over`); the first listed
 *copies to* each later-listed one; a node declaring operational or
@@ -95,16 +95,17 @@ traffic crosses it (`topology::Relation`; ADR-0052 and ADR-0056, amendments
 lines: what a Storage node measured, *writes into* and *hands work to*
 between it and each node, rides the hand-overs at that node
 (`relate::carried`, which both gatherers ask before their window states
-what moved), and stays drawn only where no hand-over reaches the node, the
-executing lane's. Every link is named by one rule,
+what moved), and stays drawn only where no hand-over reaches the node, a
+node serving every stage in the combined lane. Every link is named by one rule,
 `topology::link_id(from, to, relation)`, so a configured relation and the
 traffic observed over it merge into one line, configured and observed
 (`Origin::joined`). Where each thing stands on the map is
 `topology::layout`, computed by the reader (`xmip_publication_layout_v1`),
-the Reference Environment map's order: TX-Parties, receiving, processing,
-sending, RX-Parties left to right on the path, the processing node centered
-down it; the operation band on top; executing in a lane of its own below
-the path; and Xmip Storage at the bottom, the support beside the path, each
+the Reference Environment map's order: TX-Parties, receiving, work
+processing, sending, RX-Parties left to right on the path, the
+work-processing node centered down it; the operation band on top; a node
+serving more than one stage in the combined lane of its own below the path;
+and Xmip Storage at the bottom, the support beside the path, each
 Storage node in the middle of an equal share of the row, the primary first
 — the Storage node reporting itself the primary as it runs
 (`StorageStanding`), else the first listed, else the first declared — and
