@@ -13,8 +13,8 @@
 //! Location's `accept.party` takes (ADR-0018, amendment 2026-09-30; open
 //! problem 33) — a running node, a node a roll reads — one Party is drawn
 //! per node facing outside, on each side ([`facing`]): [`TX_PARTY`] 1, 2, …,
-//! each sending into one receiving or executing node, and [`RX_PARTY`] 1,
-//! 2, …, each delivered to by one sending or executing node, numbered per
+//! each sending into one node serving receive, and [`RX_PARTY`] 1, 2, …,
+//! each delivered to by one node serving send, numbered per
 //! side in the order the nodes stand on the map (`layout::place_order`),
 //! never by a name (the owner, 2026-11-12; the labels his, 2026-11-13;
 //! ADR-0052, amendment 2026-11-13). Drawn here once for both.

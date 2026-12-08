@@ -9,7 +9,7 @@
 
 use std::time::{Duration, Instant};
 
-use node::{Capability, NodeRole};
+use node::{Capability, NodeRole, Stage};
 use xmip_core_observe::topology::draw::members;
 use xmip_core_observe::topology::layout::{every_focus, place_order};
 use xmip_core_observe::topology::party;
@@ -73,18 +73,19 @@ fn every_focus_of_a_cluster_sized_publication_is_laid_out_within_a_millisecond()
 
 /// A cluster related by role drawing about as many things — an operational
 /// and monitoring node relating to every other, two Storage nodes listed,
-/// the rest receiving, sending, processing and executing, each node's
+/// the rest receiving, sending, work processing and all three, each node's
 /// stages drawn and a Party facing each — so the operation band's lines fan
 /// to every node and its place is searched.
 #[test]
 fn a_cluster_related_by_role_drawing_as_many_things_is_laid_out_within_a_millisecond() {
     let cluster = configure::fixture::test_cluster();
     let root = cluster.scope();
-    let roles = [
-        NodeRole::Receiving,
-        NodeRole::Sending,
-        NodeRole::Processing,
-        NodeRole::Executing,
+    let whole = Stage::ALL.map(NodeRole::serving);
+    let roles: [&[NodeRole]; 4] = [
+        &[NodeRole::Receiving],
+        &[NodeRole::Sending],
+        &[NodeRole::WorkProcessing],
+        &whole,
     ];
     let mut named = vec![
         Member::new(
@@ -97,7 +98,7 @@ fn a_cluster_related_by_role_drawing_as_many_things_is_laid_out_within_a_millise
     ];
     named.extend((3..52).map(|at| {
         let base = &cluster.node(at % cluster.nodes.len()).name;
-        Member::new(&format!("{base}-{at}"), &[roles[at % 4]], None)
+        Member::new(&format!("{base}-{at}"), roles[at % 4], None)
     }));
     let mut snapshot = Snapshot::new();
     for member in &named {

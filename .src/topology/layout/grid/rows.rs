@@ -14,7 +14,7 @@ pub(super) struct Rows {
 
 impl Rows {
     /// The rows of the bands `stood` fills: the operation band, the path as
-    /// many rows as its fullest column, the executing lane and the storage
+    /// many rows as its fullest column, the combined lane and the storage
     /// band, each a row.
     pub(super) fn of(stood: &[(&TopologyNode, Band, Column, f64)]) -> Self {
         let count = |band: Band, column: Option<Column>| {
@@ -23,7 +23,7 @@ impl Rows {
                 .filter(|one| one.1 == band && column.is_none_or(|column| one.2 == column))
                 .count()
         };
-        let path = [Column::Receiving, Column::Processing, Column::Sending]
+        let path = [Column::Receiving, Column::WorkProcessing, Column::Sending]
             .map(|column| count(Band::Path, Some(column)))
             .into_iter()
             .max()
@@ -33,7 +33,7 @@ impl Rows {
         for (band, rows) in [
             (Band::Operation, count(Band::Operation, None).min(1)),
             (Band::Path, path),
-            (Band::Executing, count(Band::Executing, None).min(1)),
+            (Band::Combined, count(Band::Combined, None).min(1)),
             (Band::Storage, count(Band::Storage, None).min(1)),
         ] {
             if rows == 0 {
@@ -48,7 +48,7 @@ impl Rows {
 
     /// Where the `index`th of `of` things of one column of `band` stands,
     /// scaled to the unit square: a column with fewer things than its band
-    /// has rows centered down them, as the processing node stands between
+    /// has rows centered down them, as the work-processing node stands between
     /// the receiving and the sending nodes.
     pub(super) fn y(&self, band: Band, index: usize, of: usize) -> f64 {
         let at =
