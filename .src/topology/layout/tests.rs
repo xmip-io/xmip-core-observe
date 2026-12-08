@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use configure::fixture::test_cluster;
-use node::{Capability, NodeRole};
+use node::{Capability, NodeRole, Stage};
 
 use super::{Band, CLEARANCE, Column, Place, clearance, layout, lines, place_order};
 use crate::health::Health;
@@ -108,18 +108,17 @@ fn each_node_stands_in_the_band_and_column_its_roles_give_it() {
     let places = stands(&drawn(&of, 0));
     for member in &of {
         let at = &places[&format!("node/{}", member.node)];
-        let expected = if member.declares(NodeRole::Storage) {
-            (Band::Storage, Column::Spanning)
-        } else if member.declares(NodeRole::Receiving) {
-            (Band::Path, Column::Receiving)
-        } else if member.declares(NodeRole::Sending) {
-            (Band::Path, Column::Sending)
-        } else if member.declares(NodeRole::Processing) {
-            (Band::Path, Column::Processing)
-        } else if member.declares(NodeRole::Executing) {
-            (Band::Executing, Column::Spanning)
-        } else {
-            (Band::Operation, Column::Spanning)
+        let served: Vec<Stage> = Stage::ALL
+            .into_iter()
+            .filter(|stage| member.serves(*stage))
+            .collect();
+        let expected = match served.as_slice() {
+            _ if member.declares(NodeRole::Storage) => (Band::Storage, Column::Spanning),
+            [] => (Band::Operation, Column::Spanning),
+            [Stage::Receive] => (Band::Path, Column::Receiving),
+            [Stage::Process] => (Band::Path, Column::WorkProcessing),
+            [Stage::Send] => (Band::Path, Column::Sending),
+            _ => (Band::Combined, Column::Spanning),
         };
         assert_eq!((at.band, at.column), expected, "{}", member.node);
         assert!((0.0..=1.0).contains(&at.x) && (0.0..=1.0).contains(&at.y));
@@ -304,7 +303,7 @@ fn traffic_never_moves_a_node() {
 /// No line runs through a thing it does not join: the test cluster with a
 /// Party facing each node, and with one to three Parties each facing every
 /// node on each side. The Reference Environment, the test cluster since
-/// 2026-11-28, has three nodes a column and a processing node between, and
+/// 2026-11-28, has three nodes a column and a work-processing node between, and
 /// its operation node's lines fan down past them to every node: open
 /// problem 250.
 #[test]
@@ -341,12 +340,12 @@ fn no_line_runs_through_a_node_it_does_not_join() {
 #[test]
 fn a_drill_lays_out_receive_work_process_and_send_in_path_order() {
     let of = cluster(&same(), false);
-    let executing = of
+    let whole = of
         .iter()
-        .find(|member| member.declares(NodeRole::Executing))
+        .find(|member| member.serves_every_stage())
         .map(|member| format!("node/{}", member.node))
         .unwrap_or_default();
-    let inside = layout(&drawn(&of, 0), &executing, &[]);
+    let inside = layout(&drawn(&of, 0), &whole, &[]);
     let order: Vec<(&str, Column)> = {
         let mut sorted: Vec<&Place> = inside.iter().collect();
         sorted.sort_by(|one, other| one.x.total_cmp(&other.x));
@@ -364,11 +363,11 @@ fn a_drill_lays_out_receive_work_process_and_send_in_path_order() {
         order,
         [
             ("receive", Column::Receiving),
-            ("process", Column::Processing),
+            ("process", Column::WorkProcessing),
             ("send", Column::Sending)
         ]
     );
-    let only = layout(&drawn(&of, 0), &executing, &[&format!("{executing}/send")]);
+    let only = layout(&drawn(&of, 0), &whole, &[&format!("{whole}/send")]);
     assert_eq!(only.len(), 1, "only what is shown");
 }
 

@@ -14,7 +14,7 @@ use beside::beside;
 use rows::Rows;
 use search::operation;
 
-/// How far apart two things of the operation band or the executing lane
+/// How far apart two things of the operation band or the combined lane
 /// stand across it.
 const SPREAD: f64 = 0.15;
 
@@ -172,7 +172,7 @@ pub(super) fn by_roles(roles: &[NodeRole]) -> (Band, Column, f64) {
         (0, _) | (_, None) => (Band::Operation, Column::Spanning, Column::Spanning.x()),
         (many, _) => {
             let mean = stages().map(|stage| column(stage).x()).sum::<f64>() / fraction(many);
-            (Band::Executing, Column::Spanning, mean)
+            (Band::Combined, Column::Spanning, mean)
         }
     }
 }
@@ -181,7 +181,7 @@ pub(super) fn by_roles(roles: &[NodeRole]) -> (Band, Column, f64) {
 const fn column(stage: Stage) -> Column {
     match stage {
         Stage::Receive => Column::Receiving,
-        Stage::Process => Column::Processing,
+        Stage::Process => Column::WorkProcessing,
         Stage::Send => Column::Sending,
     }
 }

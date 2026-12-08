@@ -9,8 +9,8 @@ use crate::topology::{Pattern, Topology, XMIP_STORAGE, link_id};
 /// What a Storage node measured rides the hand-overs: a receiving node's
 /// writes on its one hand-over, a sending node's takes on the one handed
 /// to it, each said in the line's words, and the measured lines into
-/// Storage taken off the map; the executing node's, which no hand-over
-/// reaches, stay as measured (ADR-0052, amendment 2026-12-05).
+/// Storage taken off the map; the node's serving every stage, which no
+/// hand-over reaches, stay as measured (ADR-0052, amendment 2026-12-05).
 #[test]
 fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
     let members = cluster(&|name| name.to_string());
@@ -24,13 +24,13 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         ));
     }
     let primary = listed(&members)[0].node.clone();
-    let [receiving, processing, sending, executing] = [
-        NodeRole::Receiving,
-        NodeRole::Processing,
-        NodeRole::Sending,
-        NodeRole::Executing,
-    ]
-    .map(|role| declaring(&members, role)[0].to_string());
+    let [receiving, processing, sending] = [Stage::Receive, Stage::Process, Stage::Send]
+        .map(|stage| alone(&members, stage)[0].clone());
+    let whole = members
+        .iter()
+        .find(|member| member.serves_every_stage())
+        .map(|member| member.node.clone())
+        .expect("a node serving every stage");
     let id = |name: &str| format!("node/{name}");
     let measured = |from: &str, to: &str, relation: Relation, volume: u64| TopologyLink {
         id: link_id(&id(from), &id(to), relation),
@@ -57,7 +57,7 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         measured(&receiving, &primary, Relation::WritesInto, 4),
         measured(&primary, &sending, Relation::HandsWorkTo, 3),
         measured(&primary, &processing, Relation::HandsWorkTo, 7),
-        measured(&executing, &primary, Relation::WritesInto, 5),
+        measured(&whole, &primary, Relation::WritesInto, 5),
     ]);
     carried(&mut topology);
     let line = |from: &str, to: &str| {
@@ -88,8 +88,8 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         assert!(line(from, to).is_none(), "{from} to {to} carried");
     }
     assert_eq!(
-        line(&executing, &primary).map(|link| link.volume),
+        line(&whole, &primary).map(|link| link.volume),
         Some(5),
-        "no hand-over reaches the executing node"
+        "no hand-over reaches the node serving every stage"
     );
 }
