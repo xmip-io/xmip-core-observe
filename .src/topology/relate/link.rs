@@ -54,7 +54,7 @@ impl<'a> Known<'a> {
             .iter()
             .flatten()
             .map(|(title, placed)| {
-                let names: usize = placed.iter().map(|one| one.len()).sum();
+                let names: usize = placed.keys().map(String::len).sum();
                 let between = ", ".len() * placed.len().saturating_sub(1);
                 let none = if placed.is_empty() { NONE.len() } else { 0 };
                 "; ".len() + title.len() + ": ".len() + names + between + none
@@ -68,7 +68,7 @@ impl<'a> Known<'a> {
             if placed.is_empty() {
                 said.push_str(NONE);
             }
-            for (at, one) in placed.iter().enumerate() {
+            for (at, one) in placed.keys().enumerate() {
                 said.push_str(if at == 0 { "" } else { ", " });
                 said.push_str(one);
             }

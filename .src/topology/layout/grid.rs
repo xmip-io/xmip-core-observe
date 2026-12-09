@@ -5,10 +5,9 @@ mod beside;
 mod rows;
 mod search;
 
-use node::{NodeRole, Stage};
+use node::{NodeRole, Scope, Stage};
 
 use super::{Band, Column, Place};
-use crate::topology::draw::label;
 use crate::topology::{NodeKind, StorageStanding, TopologyNode};
 use beside::beside;
 use rows::Rows;
@@ -91,7 +90,7 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
 pub(super) fn inside(things: &[&TopologyNode]) -> Vec<Place> {
     let stage = |thing: &TopologyNode| {
         (thing.kind == NodeKind::Stage)
-            .then(|| Stage::named(label(&thing.scope)))
+            .then(|| Scope::new(&thing.scope).stage())
             .flatten()
     };
     if !things.is_empty() && things.iter().all(|thing| stage(thing).is_some()) {

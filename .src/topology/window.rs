@@ -167,13 +167,15 @@ impl Shape {
     }
 
     /// Where the thing at `place` is measured: at and beneath its scope, the
-    /// cluster's beneath its nodes.
-    fn measured(&self, place: usize) -> String {
+    /// cluster's beneath its nodes, and a stage's beneath each kind on it
+    /// where it begins (`Stage::begins`; ADR-0027, amendment 2026-12-09).
+    fn measured(&self, place: usize) -> Vec<String> {
         let (_, kind, scope) = &self.things[place];
-        if *kind == NodeKind::Cluster {
-            draw::node_rollup(scope)
-        } else {
-            scope.clone()
+        let stage = Scope::new(scope).stage();
+        match (kind, stage, scope.rsplit_once('/')) {
+            (NodeKind::Cluster, _, _) => vec![draw::node_rollup(scope)],
+            (NodeKind::Stage, Some(stage), Some((node, _))) => stage.begins(node),
+            _ => vec![scope.clone()],
         }
     }
 }
@@ -202,15 +204,15 @@ fn through(snapshot: &Snapshot) -> impl Iterator<Item = (&Count, usize)> {
 
 impl Plan {
     fn of(shape: &Shape, snapshot: &Snapshot) -> Self {
-        let paths: Vec<String> = (0..shape.things.len())
-            .map(|place| shape.measured(place))
+        let paths: Vec<(usize, String)> = (0..shape.things.len())
+            .flat_map(|place| shape.measured(place).into_iter().map(move |at| (place, at)))
             .collect();
         let mut measured: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (place, path) in paths.iter().enumerate() {
+        for (place, path) in &paths {
             measured
                 .entry(Scope::new(path).path())
                 .or_default()
-                .push(place);
+                .push(*place);
         }
         let mut plan = Self {
             starts: vec![0],
@@ -411,6 +413,10 @@ mod tests {
 
     const SECOND: i64 = 1_000_000_000;
 
+    /// The Receive Location `In` beneath its Receive Port, where the
+    /// Receive stage begins first (ADR-0027, amendment 2026-12-09).
+    const IN: &str = "ReceivePort/Orders/ReceiveLocation/In";
+
     fn root() -> String {
         test_cluster().scope()
     }
@@ -436,7 +442,7 @@ mod tests {
     fn drawn(second: i64, (streams, journeys, messages): (u64, u64, u64)) -> (Topology, Snapshot) {
         let at = format!("{}/node/{}", root(), node());
         let mut snapshot = Snapshot::new();
-        for leaf in ["system-process", "receive/In", "process/onward", "send/Out"] {
+        for leaf in ["system-process", IN, "Subscription/onward", "SendPort/Out"] {
             snapshot.record_health(HealthRecord {
                 scope: format!("{at}/{leaf}"),
                 health: Health::Fine,
@@ -446,9 +452,9 @@ mod tests {
             });
         }
         for (leaf, counted, value) in [
-            ("receive/In", Counted::Streams, streams),
-            ("process", Counted::Journeys, journeys),
-            ("send/Out", Counted::Messages, messages),
+            (IN, Counted::Streams, streams),
+            ("Subscription", Counted::Journeys, journeys),
+            ("SendPort/Out", Counted::Messages, messages),
         ] {
             snapshot.record_count(count(format!("{at}/{leaf}"), counted, value));
         }
@@ -557,7 +563,7 @@ mod tests {
         // counted at `<root>/<test>`: the cluster's mood is read beneath its
         // nodes, and what moved through it is too.
         let in_process = |snapshot: &mut Snapshot, value: u64| {
-            for leaf in ["round-trip/send/tcp", "daily-backlog"] {
+            for leaf in ["round-trip/ReceiveLocation/tcp", "daily-backlog"] {
                 let scope = format!("{}/{leaf}", root());
                 snapshot.record_count(count(scope, Counted::Streams, value));
             }
@@ -754,7 +760,7 @@ mod tests {
             rate: 2.5,
             ..link("new", ("a", "b"), 7)
         });
-        let at = format!("{}/node/{}/receive/Second", root(), node());
+        let at = format!("{}/node/{}/ReceiveLocation/Second", root(), node());
         snapshot.record_count(count(at, Counted::Streams, 30));
         window.state(&mut grown, &snapshot);
         // Twenty over `In` in the ten seconds, which the Party's link

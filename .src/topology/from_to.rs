@@ -23,9 +23,11 @@
 use std::collections::BTreeSet;
 
 use node::Stage;
+use node::artifact::{self, ArtifactKind};
 use node::scope::{NODE, Scope};
 use serde::Serialize;
 
+use super::draw::endpoint;
 use super::{Topology, TopologyLink, XMIP_STORAGE};
 use crate::snapshot::Snapshot;
 
@@ -84,14 +86,13 @@ pub fn from_to(snapshot: &Snapshot, topology: Option<&Topology>, scope: &str) ->
         root: root(scope),
     };
     let segments: Vec<&str> = Scope::new(scope).segments().collect();
-    let hops = match segments.as_slice() {
-        [_, NODE, node, stage, name, ..] => match Stage::named(stage) {
-            Some(Stage::Receive) => path.received(node, name),
-            Some(Stage::Process) => path.routed(node, name),
-            Some(Stage::Send) => path.sent(node, name),
-            None => Vec::new(),
+    let hops = match (segments.as_slice(), endpoint(scope)) {
+        ([_, NODE, node, ..], Some((stage, at))) => match stage {
+            Stage::Receive => path.received(node, &at.name()),
+            Stage::Process => path.routed(node, &at.name()),
+            Stage::Send => path.sent(node, &at.name()),
         },
-        [_, NODE, node] => path.around(node),
+        ([_, NODE, node], None) => path.around(node),
         _ => Vec::new(),
     };
     said(hops)
@@ -326,16 +327,14 @@ impl Path<'_> {
     /// The node that sends the Send Port `port`: the one that published it.
     fn sending_node(&self, port: &str) -> Option<&str> {
         self.snapshot.health_records().find_map(|record| {
-            let scope = Scope::new(&record.scope);
-            let mut beneath = scope.segments().skip(3);
-            let at = (beneath.next(), beneath.next(), beneath.next());
-            match at {
-                (Some(stage), Some(name), None)
-                    if stage == Stage::Send.name()
-                        && name == port
+            let named = artifact::artifacts(&record.scope);
+            match named.as_slice() {
+                [one]
+                    if one.kind == ArtifactKind::SendPort
+                        && one.name() == port
                         && record.scope.starts_with(&self.root) =>
                 {
-                    scope.node()
+                    Scope::new(&record.scope).node()
                 }
                 _ => None,
             }

@@ -100,10 +100,11 @@ struct Drawing<'a> {
     transports: &'a [(String, String)],
 }
 
-/// The Party's endpoints beneath one stage, the worst leaf beneath them, the
-/// endpoint it is under, and how many there are.
+/// The Party's endpoints beneath one stage, by label, and the scope each is
+/// drawn at, the worst leaf beneath them and the endpoint it is under.
 struct Facing {
     endpoints: Vec<String>,
+    scopes: Vec<String>,
     worst: Option<(String, HealthRecord)>,
 }
 
@@ -227,25 +228,23 @@ impl Drawing<'_> {
             .min_by(|(_, a), (_, b)| a.standing().cmp(&b.standing()));
         Some(Facing {
             endpoints: mine.iter().map(|endpoint| endpoint.label.clone()).collect(),
+            scopes: mine.iter().map(|endpoint| endpoint.scope.clone()).collect(),
             worst,
         })
     }
 
-    /// What the stage at `scope` counted over the Party's endpoints: the
-    /// whole stage's count where it is reached over every one.
-    fn volume(&self, scope: &str, stage: Stage, facing: &Facing) -> u64 {
-        let measured = |at: &str| {
+    /// What the stage `stage` of the node at `node` counted over the Party's
+    /// endpoints, each at its own scope: the whole stage's count, beneath
+    /// each kind on it (`Stage::begins`), where it is reached over every one.
+    fn volume(&self, node: &str, stage: Stage, facing: &Facing) -> u64 {
+        let measured = |at: &String| {
             self.snapshot
                 .measure(at, Counted::at(stage))
                 .map_or(0, |count| count.value)
         };
         match self.over {
-            None => measured(scope),
-            Some(_) => facing
-                .endpoints
-                .iter()
-                .map(|endpoint| measured(&format!("{scope}/{endpoint}")))
-                .sum(),
+            None => stage.begins(node).iter().map(measured).sum(),
+            Some(_) => facing.scopes.iter().map(measured).sum(),
         }
     }
 
@@ -259,8 +258,8 @@ impl Drawing<'_> {
             return None;
         }
         let facing = self.facing(topology, &stage_id)?;
-        let scope = format!("{}/node/{name}/{}", self.root, stage.name());
-        let volume = self.volume(&scope, stage, &facing);
+        let node = format!("{}/node/{name}", self.root);
+        let volume = self.volume(&node, stage, &facing);
         let (health, said) = mood(facing.worst.as_ref().map(|(_, record)| record));
         let party = &self.party;
         let (from, to, ends) = match self.side {

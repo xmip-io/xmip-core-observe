@@ -256,7 +256,8 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
         Health::Done,
         "no Storage node answers",
     ));
-    snapshot.record_health(record(at(receiving, "receive/In"), Health::Fine, "serving"));
+    let serving = at(receiving, "ReceiveLocation/In");
+    snapshot.record_health(record(serving, Health::Fine, "serving"));
     let links = relations(&root(), &members, &snapshot);
     let line = |from: &str, to: &str, relation: Relation| {
         links

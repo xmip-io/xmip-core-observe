@@ -386,8 +386,8 @@ mod tests {
         // ADR-0041: a leaf's mood does not propagate. The leaf that owns the
         // trouble keeps its mood; the parent is displeased — Holding — drill in.
         let mut snapshot = Snapshot::new();
-        let (node, b) = (node(), at("receive/b"));
-        snapshot.record_health(health(&at("receive/a"), Health::Fine, 0));
+        let (node, b) = (node(), at("ReceiveLocation/b"));
+        snapshot.record_health(health(&at("ReceiveLocation/a"), Health::Fine, 0));
         snapshot.record_health(health(&b, Health::Done, 90));
 
         assert_eq!(
@@ -407,8 +407,8 @@ mod tests {
         // Not only Done: the moment anything below is not Fine, the parent is
         // Holding — a Working leaf below still leaves the parent displeased.
         let mut snapshot = Snapshot::new();
-        let b = at("receive/b");
-        snapshot.record_health(health(&at("receive/a"), Health::Fine, 0));
+        let b = at("ReceiveLocation/b");
+        snapshot.record_health(health(&at("ReceiveLocation/a"), Health::Fine, 0));
         snapshot.record_health(health(&b, Health::Working, 20));
 
         assert_eq!(snapshot.worst(&node()), Some(Health::Holding));
@@ -421,8 +421,8 @@ mod tests {
         // The mood says which; the number orders within it, so the
         // worst thing an operator can act on is the top row.
         let mut snapshot = Snapshot::new();
-        let severe = at("receive/severe");
-        snapshot.record_health(health(&at("receive/mild"), Health::Stressed, 40));
+        let severe = at("ReceiveLocation/severe");
+        snapshot.record_health(health(&at("ReceiveLocation/mild"), Health::Stressed, 40));
         snapshot.record_health(health(&severe, Health::Stressed, 85));
 
         let ordered = snapshot.health(&node());
@@ -438,7 +438,7 @@ mod tests {
     #[test]
     fn pausing_holds_a_scope_and_stops_its_counts() {
         let mut snapshot = Snapshot::new();
-        let orders = at("receive/orders");
+        let orders = at("ReceiveLocation/orders");
         snapshot.record_health(health(&orders, Health::Fine, 0));
         snapshot.record_count(count(&orders, 40));
 
@@ -459,7 +459,7 @@ mod tests {
     #[test]
     fn resume_puts_back_exactly_what_was_there() {
         let mut snapshot = Snapshot::new();
-        let a = at("receive/a");
+        let a = at("ReceiveLocation/a");
         snapshot.record_health(health(&a, Health::Done, 70));
 
         snapshot.pause(&a, "alice", 2_000);
@@ -475,14 +475,14 @@ mod tests {
     #[test]
     fn pausing_a_stage_pauses_every_location_in_it() {
         let mut snapshot = Snapshot::new();
-        let (a, c) = (at("receive/a"), at("send/c"));
+        let (a, c) = (at("ReceiveLocation/a"), at("SendPort/c"));
         snapshot.record_health(health(&a, Health::Fine, 0));
-        snapshot.record_health(health(&at("receive/b"), Health::Fine, 0));
+        snapshot.record_health(health(&at("ReceiveLocation/b"), Health::Fine, 0));
         snapshot.record_health(health(&c, Health::Fine, 0));
 
-        let paused = snapshot.pause(&at("receive"), "alice", 2_000);
+        let paused = snapshot.pause(&at("ReceiveLocation"), "alice", 2_000);
 
-        assert_eq!(paused, 2, "both receive locations, not the send one");
+        assert_eq!(paused, 2, "both Receive Locations, not the Send Port");
         assert!(snapshot.is_paused(&a));
         assert!(!snapshot.is_paused(&c));
     }
@@ -492,7 +492,7 @@ mod tests {
         // The node goes on observing while an operator holds a Location down;
         // its fresh reading must not un-pause it.
         let mut snapshot = Snapshot::new();
-        let a = at("receive/a");
+        let a = at("ReceiveLocation/a");
         snapshot.record_health(health(&a, Health::Fine, 0));
         snapshot.pause(&a, "alice", 2_000);
 
@@ -503,10 +503,10 @@ mod tests {
 
     #[test]
     fn a_merge_carries_every_table_and_a_pause_with_what_it_held() {
-        let (a, node) = (at("receive/a"), node());
+        let (a, node) = (at("ReceiveLocation/a"), node());
         let mut from = Snapshot::new();
         from.record_health(health(&a, Health::Done, 70));
-        from.record_count(count(&at("receive/b"), 3));
+        from.record_count(count(&at("ReceiveLocation/b"), 3));
         from.pause(&a, "alice", 2_000);
         from.record_dead_message(DeadMessage {
             node: node.clone(),
@@ -545,7 +545,7 @@ mod tests {
         assert_eq!(into.unheard().count(), 1, "what a node does not hear");
         assert_eq!(into.subscriptions().count(), 1);
         assert_eq!(
-            into.measure(&at("receive/b"), Counted::Streams)
+            into.measure(&at("ReceiveLocation/b"), Counted::Streams)
                 .map(|count| count.value),
             Some(3)
         );
@@ -561,17 +561,17 @@ mod tests {
         let mut snapshot = Snapshot::new();
         let cluster = test_cluster();
         let (name, root) = (&cluster.name, cluster.scope());
-        let hosted = format!("xmip://edge-01/{name}/receive/a");
+        let hosted = format!("xmip://edge-01/{name}/ReceiveLocation/a");
         snapshot.record_health(health(&hosted, Health::Done, 90));
 
         assert_eq!(snapshot.health(&root).len(), 1);
         assert_eq!(snapshot.worst(&root), Some(Health::Holding));
-        let slashed = format!("{root}/receive/a/");
+        let slashed = format!("{root}/ReceiveLocation/a/");
         assert_eq!(snapshot.worst(&slashed), Some(Health::Done));
         assert_eq!(
-            snapshot.pause(&format!("{name}/receive"), "alice", 2_000),
+            snapshot.pause(&format!("{name}/ReceiveLocation"), "alice", 2_000),
             1
         );
-        assert!(snapshot.is_paused(&format!("{root}/receive/a")));
+        assert!(snapshot.is_paused(&format!("{root}/ReceiveLocation/a")));
     }
 }

@@ -29,18 +29,23 @@ fn linked(from: &str, to: &str, protocol: &str) -> TopologyLink {
     }
 }
 
+/// The Receive Location's scope on the node at `node`, by kind and name
+/// beneath its Receive Port (ADR-0027, amendment 2026-12-09).
+fn location(node: &str) -> String {
+    let port = artifact::beneath(node, ArtifactKind::ReceivePort, SUBSCRIPTION);
+    artifact::beneath(&port, ArtifactKind::ReceiveLocation, LOCATION)
+}
+
 /// Three nodes: one receiving, routing and writing into the Storage node,
 /// one Storage node, and one sending the Send Port the Subscription reaches.
 fn path() -> (Snapshot, Topology, [String; 3]) {
     let cluster = test_cluster();
     let [receiving, storing, sending] = [0, 1, 2].map(|at| cluster.node(at).name.clone());
     let mut snapshot = Snapshot::new();
-    for (on, leaf) in [
-        (0, format!("receive/{LOCATION}")),
-        (2, format!("send/{PORT}")),
-    ] {
+    let port = artifact::beneath(&cluster.node_scope(2), ArtifactKind::SendPort, PORT);
+    for scope in [location(&cluster.node_scope(0)), port] {
         snapshot.record_health(HealthRecord {
-            scope: format!("{}/{leaf}", cluster.node_scope(on)),
+            scope,
             health: Health::Fine,
             severity: 0,
             evidence: String::new(),
@@ -104,10 +109,7 @@ fn kinds(found: &FromTo) -> Vec<(&str, &str, &str)> {
 #[test]
 fn a_receive_location_goes_from_its_party_through_storage_to_the_send_port_and_its_party() {
     let (snapshot, topology, [receiving, storing, sending]) = path();
-    let scope = format!(
-        "{}/receive/{LOCATION}/delivery",
-        test_cluster().node_scope(0)
-    );
+    let scope = format!("{}/delivery", location(&test_cluster().node_scope(0)));
 
     let found = from_to(&snapshot, Some(&topology), &scope);
 
@@ -141,7 +143,7 @@ fn a_receive_location_goes_from_its_party_through_storage_to_the_send_port_and_i
 #[test]
 fn a_send_port_comes_from_the_subscription_that_reaches_it_on_another_node() {
     let (snapshot, topology, [receiving, storing, sending]) = path();
-    let scope = format!("{}/send/{PORT}", test_cluster().node_scope(2));
+    let scope = artifact::beneath(&test_cluster().node_scope(2), ArtifactKind::SendPort, PORT);
 
     let found = from_to(&snapshot, Some(&topology), &scope);
 
@@ -184,11 +186,7 @@ fn a_scope_on_no_node_has_no_from_or_to_and_an_unrouted_entry_goes_to_no_subscri
     assert_eq!((found.from.as_str(), found.to.as_str()), ("", ""));
     assert!(found.hops.is_empty() && found.line.is_empty() && found.path.is_empty());
     assert_eq!(found.unrouted, "no Subscription");
-    let undrawn = from_to(
-        &snapshot,
-        None,
-        &format!("{}/receive/{LOCATION}", test_cluster().node_scope(0)),
-    );
+    let undrawn = from_to(&snapshot, None, &location(&test_cluster().node_scope(0)));
     assert_eq!(
         kinds(&undrawn).first().map(|hop| hop.0),
         Some("Receive Location"),

@@ -31,6 +31,7 @@
 //! operator asks where it went (the owner, 2026-12-08: *more like Receive,
 //! Send (location) and then guid*).
 
+use node::ArtifactKind;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::failed_message::FailedMessage;
@@ -70,6 +71,29 @@ impl InstanceKind {
     pub fn named(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.word() == word)
     }
+
+    /// The artifact its Definition is in a scope (ADR-0027, amendment
+    /// 2026-10-06): its segment and the words a person reads it by.
+    #[must_use]
+    pub const fn artifact(self) -> ArtifactKind {
+        match self {
+            Self::WorkProcess => ArtifactKind::WorkProcess,
+            Self::ReceiveLocation => ArtifactKind::ReceiveLocation,
+            Self::SendLocation => ArtifactKind::SendLocation,
+        }
+    }
+
+    /// The artifact a Definition of this kind sits beneath where it
+    /// belongs to one: a Receive Location its Receive Port, a Send Location
+    /// its Send Port; none for a Work Process.
+    #[must_use]
+    pub const fn port(self) -> Option<ArtifactKind> {
+        match self {
+            Self::WorkProcess => None,
+            Self::ReceiveLocation => Some(ArtifactKind::ReceivePort),
+            Self::SendLocation => Some(ArtifactKind::SendPort),
+        }
+    }
 }
 
 impl Serialize for InstanceKind {
@@ -100,6 +124,12 @@ pub struct WorkProcessInstances {
     /// Work Process's were the only Instances listed (2026-11-25).
     #[serde(default)]
     pub work_process: String,
+    /// The Port a Location belongs to, as configured: a Receive Location's
+    /// Receive Port, a Send Location's Send Port; empty for a Work Process
+    /// and a Location of no Port. Its Instances' URIs name it (ADR-0066,
+    /// amendment 2026-12-09).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub port: String,
     /// Its newest Instances, newest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub instances: Vec<WorkProcessInstance>,
@@ -181,8 +211,9 @@ pub struct InstanceHop {
     /// configured name.
     #[serde(default)]
     pub definition: String,
-    /// For a step sent, the Send Port whose Send Location sent it; empty
-    /// for any other.
+    /// The Port of the Location that took it: for a step received, the
+    /// Receive Location's Receive Port; for a step sent, the Send Port whose
+    /// Send Location sent it; empty for any other.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub port: String,
     /// The Message, by its identifier.
@@ -254,6 +285,7 @@ mod tests {
             node: test_cluster().node_scope(0),
             kind: InstanceKind::WorkProcess,
             work_process: "Order in parts".to_string(),
+            port: String::new(),
             instances: vec![instance("i-1", 5)],
             failed_count: 1,
             failed: vec![FailedMessage {

@@ -70,9 +70,14 @@ every surface (`xmip_publication_from_to_v1`). The topology is drawn
 here too, once for every publisher (ADR-0052, amendment 2026-09-30):
 `topology::draw` draws a cluster, its nodes — each saying the roles it
 declares and, a Storage node, its place in `[storage] nodes` — their
-declared or reported stages and an endpoint per segment beneath a stage,
-each Fine or Holding over its worst leaf and still until a window states
-what moved; `topology::party` adds the Parties on each side a stage
+declared or reported stages, each box where its stage begins first among
+the kinds it holds, `<node>/ReceivePort`, or `<node>/ReceiveLocation`
+where its Locations have no Port, and an endpoint at its own scope for
+each Receive Location, Subscription, and Send Port or Send Location of no
+Port (`draw::endpoint`; ADR-0027, amendment 2026-12-09), each Fine or
+Holding over its worst leaf and still until a window states what moved, a
+stage measured beneath every kind on it; `topology::party` adds the
+Parties on each side a stage
 faces — where a publication cannot say which Parties a Location takes, one
 facing each node on each side, labelled *TX-Party 1, 2, …* sending in and
 *RX-Party 1, …* delivered to, numbered per side in the order the nodes

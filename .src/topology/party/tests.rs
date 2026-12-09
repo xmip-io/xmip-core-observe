@@ -60,12 +60,12 @@ fn drawing(snapshot: &Snapshot, names: &[&str]) -> Topology {
 /// and receiving over `b`, the second the other way round.
 fn drawn() -> Topology {
     let mut snapshot = Snapshot::new();
-    health(&mut snapshot, "receive/a/json", Health::Fine);
-    health(&mut snapshot, "receive/b/json", Health::Done);
-    health(&mut snapshot, "send/a/json", Health::Fine);
-    count(&mut snapshot, "receive/a", Counted::Streams, 3);
-    count(&mut snapshot, "receive/b", Counted::Streams, 4);
-    count(&mut snapshot, "send/a", Counted::Messages, 5);
+    health(&mut snapshot, "ReceiveLocation/a/json", Health::Fine);
+    health(&mut snapshot, "ReceiveLocation/b/json", Health::Done);
+    health(&mut snapshot, "SendPort/a/json", Health::Fine);
+    count(&mut snapshot, "ReceiveLocation/a", Counted::Streams, 3);
+    count(&mut snapshot, "ReceiveLocation/b", Counted::Streams, 4);
+    count(&mut snapshot, "SendPort/a", Counted::Messages, 5);
     let mut topology = drawing(&snapshot, &[node().as_str()]);
     let (a, b) = (["a".to_string()], ["b".to_string()]);
     let parties = [
@@ -136,9 +136,9 @@ fn each_party_is_drawn_over_its_own_transports_on_each_side() {
 #[test]
 fn a_facing_party_faces_every_endpoint_and_the_whole_count() {
     let mut snapshot = Snapshot::new();
-    health(&mut snapshot, "receive/a/json", Health::Fine);
-    health(&mut snapshot, "receive/b/json", Health::Fine);
-    count(&mut snapshot, "receive", Counted::Streams, 9);
+    health(&mut snapshot, "ReceiveLocation/a/json", Health::Fine);
+    health(&mut snapshot, "ReceiveLocation/b/json", Health::Fine);
+    count(&mut snapshot, "ReceiveLocation", Counted::Streams, 9);
     let topology = drawing(&snapshot, &[node().as_str()]);
     let transports = [
         ("a".to_string(), "file".to_string()),
@@ -174,7 +174,7 @@ fn one_location_facing_a_party_gives_its_transport_never_its_name() {
     let mut snapshot = Snapshot::new();
     health(
         &mut snapshot,
-        "receive/Sales orders from Party-A",
+        "ReceiveLocation/Sales%20orders%20from%20Party-A",
         Health::Fine,
     );
     let mut topology = drawing(&snapshot, &[node().as_str()]);
@@ -207,11 +207,11 @@ fn each_node_facing_outside_has_a_party_of_its_own_numbered_in_the_order_given()
     let [first, second, third] = [0, 1, 2].map(|at| test.node(at).name.clone());
     let mut snapshot = Snapshot::new();
     for (name, leaf) in [
-        (&first, "receive/In"),
-        (&first, "send/Out"),
-        (&second, "receive/In"),
-        (&third, "receive/In"),
-        (&third, "send/Out"),
+        (&first, "ReceiveLocation/In"),
+        (&first, "SendPort/Out"),
+        (&second, "ReceiveLocation/In"),
+        (&third, "ReceiveLocation/In"),
+        (&third, "SendPort/Out"),
     ] {
         health_at(&mut snapshot, name, leaf, Health::Fine);
     }

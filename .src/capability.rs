@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn any_other_record_is_no_declaration() {
-        let stage = format!("{}/receive/tcp", test_cluster().node_scope(0));
+        let stage = format!("{}/ReceiveLocation/tcp", test_cluster().node_scope(0));
         assert!(declared(&stage, "declares send").is_none());
         // The leaf alone, at the root, sits beneath no node.
         assert!(declared(&format!("xmip:///{LEAF}"), "declares send").is_none());
