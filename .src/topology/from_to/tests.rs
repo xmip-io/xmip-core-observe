@@ -26,6 +26,7 @@ fn linked(from: &str, to: &str, protocol: &str) -> TopologyLink {
         progress: 0.0,
         attempts: 0,
         evidence: String::new(),
+        over: Vec::new(),
     }
 }
 
@@ -159,6 +160,44 @@ fn a_send_port_comes_from_the_subscription_that_reaches_it_on_another_node() {
 }
 
 #[test]
+fn a_send_port_goes_to_the_party_it_names_and_not_to_the_one_over_the_stage_s_other_ports() {
+    let (snapshot, mut topology, [_, _, sending]) = path();
+    // As a running node draws it (`party::facing`): the Port names Party-A,
+    // and the numbered Party is delivered to over the stage's other Port.
+    let named = "party/receiving/Party-A";
+    let mut party = topology.nodes[1].clone();
+    party.id = named.to_string();
+    party.label = "Party-A".to_string();
+    topology.nodes.push(party);
+    let stage = format!("node/{sending}/send");
+    for link in &mut topology.links {
+        if link.from == stage {
+            link.over = vec!["Stock to the warehouse".to_string()];
+        }
+    }
+    topology.links.push(TopologyLink {
+        over: vec![PORT.to_string()],
+        ..linked(&stage, named, "file")
+    });
+    let port = format!("{}/send/{PORT}", test_cluster().node_scope(2));
+    let location = format!("{}/receive/{LOCATION}", test_cluster().node_scope(0));
+
+    for scope in [port, location] {
+        let found = from_to(&snapshot, Some(&topology), &scope);
+
+        assert_eq!(found.to, "Party-A over file", "{scope}");
+        assert_eq!(
+            found
+                .hops
+                .iter()
+                .filter(|hop| hop.kind == "Receiving Party")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
 fn a_node_goes_from_what_hands_it_work_to_what_it_hands_work_to() {
     let (snapshot, topology, [receiving, storing, _]) = path();
     let scope = test_cluster().node_scope(0);
@@ -175,6 +214,68 @@ fn a_node_goes_from_what_hands_it_work_to_what_it_hands_work_to() {
     );
     assert_eq!(found.from, "TX-Party 1 over file");
     assert_eq!(found.to, format!("{storing} [{storing}]"));
+}
+
+#[test]
+fn a_node_says_only_what_carries_messages_and_what_carries_none_beneath_it_has_none() {
+    let (snapshot, mut topology, [receiving, storing, sending]) = path();
+    let at = |name: &str| format!("node/{name}");
+    // A node operating and monitoring another, and a Storage node copying
+    // to its standby: lines on the map that carry none of the work.
+    for (from, to, relation) in [
+        (at(&sending), at(&receiving), Relation::OperatesAndMonitors),
+        (at(&receiving), at(&sending), Relation::Monitors),
+        (at(&storing), at(&receiving), Relation::CopiesTo),
+    ] {
+        topology.links.push(TopologyLink {
+            relation,
+            ..linked(&from, &to, XMIP_STORAGE)
+        });
+    }
+    let node = test_cluster().node_scope(0);
+
+    let itself = from_to(&snapshot, Some(&topology), &node);
+    assert_eq!(
+        kinds(&itself),
+        [
+            ("Sending Party", "TX-Party 1", ""),
+            ("Node", receiving.as_str(), receiving.as_str()),
+            ("Node", storing.as_str(), storing.as_str()),
+        ]
+    );
+    assert!(!itself.beneath, "a node's from and to is its own");
+
+    let location = from_to(
+        &snapshot,
+        Some(&topology),
+        &format!("{node}/receive/{LOCATION}"),
+    );
+    assert!(location.beneath, "a Location's leaves carry its traffic");
+    for leaf in ["pressure/carries/small", "capability/receive", "receive"] {
+        let found = from_to(&snapshot, Some(&topology), &format!("{node}/{leaf}"));
+        assert!(found.hops.is_empty() && !found.beneath, "{leaf}");
+    }
+}
+
+#[test]
+fn a_node_says_its_ends_in_one_order_whichever_order_they_were_drawn_in() {
+    let (snapshot, mut topology, [_, storing, _]) = path();
+    // A second node writes into the Storage node.
+    let writing = test_cluster().node(3).name.clone();
+    topology.links.push(TopologyLink {
+        relation: Relation::WritesInto,
+        ..linked(
+            &format!("node/{writing}"),
+            &format!("node/{storing}"),
+            XMIP_STORAGE,
+        )
+    });
+    let node = test_cluster().node_scope(1);
+    let first = from_to(&snapshot, Some(&topology), &node);
+    topology.links.reverse();
+    let again = from_to(&snapshot, Some(&topology), &node);
+    assert_eq!(first.hops.len(), 4, "{:?}", first.hops);
+    assert_eq!(first, again);
 }
 
 #[test]

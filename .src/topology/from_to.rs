@@ -11,22 +11,28 @@
 //! written into, each Send Port those Subscriptions reach and its node, and
 //! the Party it delivers to over its transport. What the drawing has not
 //! seen yet — no Party link, no Location feeding a Subscription, no Storage
-//! traffic — is left out, never guessed. A Party facing one node is said as
-//! it is drawn, `TX-Party 1` or `RX-Party 2`, until the configuration names
-//! which a Location takes (open problem 33).
+//! traffic — is left out, never guessed. A Party is said as it is drawn:
+//! by its name where a Send Port names it, `TX-Party 1` or `RX-Party 2`
+//! facing one node where nothing names it (`party::facing`; open problems
+//! 33 and 454).
 //!
 //! A Receive Location's, a Subscription's and a Send Port's scope, and what
 //! is beneath one, give that path; a node's gives the Parties and nodes
-//! that hand it work and those it hands work to. A Dead Message Queue entry
-//! comes from its Receive Location and goes nowhere: its to is [`UNROUTED`].
+//! that hand it work and those it hands work to, over the links that carry
+//! Messages — never one it operates, monitors or copies its Storage over.
+//! What is beneath a node and beneath none of those three carries no
+//! traffic and has no from or to: its capabilities, certificates,
+//! configuration and pressure ([`FromTo::beneath`]; ADR-0052, amendment
+//! 2026-12-09). A Dead Message Queue entry comes from its Receive Location
+//! and goes nowhere: its to is [`UNROUTED`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use node::Stage;
 use node::scope::{NODE, Scope};
 use serde::Serialize;
 
-use super::{Topology, TopologyLink, XMIP_STORAGE};
+use super::{Relation, Topology, TopologyLink, XMIP_STORAGE};
 use crate::snapshot::Snapshot;
 
 /// Where what a Subscription takes none of goes: what a Dead Message Queue
@@ -71,6 +77,10 @@ pub struct FromTo {
     pub line: String,
     /// The whole path, each hop's words in order, joined by `→`.
     pub path: String,
+    /// Whether what is beneath the scope has this from and to: true for a
+    /// Receive Location, a Subscription and a Send Port, whose leaves carry
+    /// their traffic; false for a node, beneath which only these carry any.
+    pub beneath: bool,
 }
 
 /// The from and to of `scope`, read from `snapshot` and, where the
@@ -84,23 +94,43 @@ pub fn from_to(snapshot: &Snapshot, topology: Option<&Topology>, scope: &str) ->
         root: root(scope),
     };
     let segments: Vec<&str> = Scope::new(scope).segments().collect();
-    let hops = match segments.as_slice() {
+    let (hops, beneath) = match segments.as_slice() {
         [_, NODE, node, stage, name, ..] => match Stage::named(stage) {
-            Some(Stage::Receive) => path.received(node, name),
-            Some(Stage::Process) => path.routed(node, name),
-            Some(Stage::Send) => path.sent(node, name),
-            None => Vec::new(),
+            Some(Stage::Receive) => (path.received(node, name), true),
+            Some(Stage::Process) => (path.routed(node, name), true),
+            Some(Stage::Send) => (path.sent(node, name), true),
+            None => (Vec::new(), false),
         },
-        [_, NODE, node] => path.around(node),
-        _ => Vec::new(),
+        [_, NODE, node] => (path.around(node), false),
+        _ => (Vec::new(), false),
     };
-    said(hops)
+    said(hops, beneath)
+}
+
+/// Whether `link` carries Messages: a Party's, a hand-over through Xmip
+/// Storage, a write into a Storage node, or traffic inside a node — never
+/// a node operating or monitoring another, nor a Storage node copying to
+/// its standby, which carry none of the integration's work.
+fn carries(link: &TopologyLink) -> bool {
+    matches!(
+        link.relation,
+        Relation::Traffic | Relation::WritesInto | Relation::HandsWorkTo
+    )
+}
+
+/// Whether the Party's `link` runs over any of the endpoints `over`: a link
+/// that names none of its own runs over every endpoint its stage holds, and
+/// an empty `over` asks after every one.
+fn runs_over(link: &TopologyLink, over: &[&str]) -> bool {
+    link.over.is_empty()
+        || over.is_empty()
+        || link.over.iter().any(|one| over.contains(&one.as_str()))
 }
 
 /// The hops, with the first as the from and the last of the last kind,
 /// reached the same way — over a transport or not — as the to: a node's
 /// own hop is never its to.
-fn said(hops: Vec<Hop>) -> FromTo {
+fn said(hops: Vec<Hop>, beneath: bool) -> FromTo {
     let from = hops.first().map(Hop::words).unwrap_or_default();
     let last = hops.last().map(|hop| (hop.kind, hop.transport.is_empty()));
     let to: Vec<String> = hops
@@ -126,6 +156,7 @@ fn said(hops: Vec<Hop>) -> FromTo {
         unrouted: UNROUTED,
         line,
         path,
+        beneath,
     }
 }
 
@@ -164,7 +195,7 @@ impl Path<'_> {
             .links_out_of(&location)
             .filter_map(|link| link.to.rsplit('/').next().map(str::to_string))
             .collect();
-        let mut hops = self.sending(node);
+        let mut hops = self.sending(node, &[name]);
         hops.push(hop("Receive Location", name, node));
         hops.extend(routed.iter().map(|one| hop("Subscription", one, node)));
         hops.extend(self.onward(node, &routed));
@@ -175,11 +206,17 @@ impl Path<'_> {
     /// that fed it to where it sent it.
     fn routed(&self, node: &str, name: &str) -> Vec<Hop> {
         let subscription = format!("node/{node}/process/{name}");
-        let mut hops = self.sending(node);
-        hops.extend(self.links_into(&subscription).filter_map(|link| {
-            let location = link.from.strip_prefix(&format!("node/{node}/receive/"))?;
-            Some(hop("Receive Location", location, node))
-        }));
+        let received = format!("node/{node}/receive/");
+        let feeding: Vec<&str> = self
+            .links_into(&subscription)
+            .filter_map(|link| link.from.strip_prefix(received.as_str()))
+            .collect();
+        let mut hops = self.sending(node, &feeding);
+        hops.extend(
+            feeding
+                .iter()
+                .map(|location| hop("Receive Location", location, node)),
+        );
         hops.push(hop("Subscription", name, node));
         hops.extend(self.onward(node, &[name.to_string()]));
         hops
@@ -206,33 +243,35 @@ impl Path<'_> {
         let routing: BTreeSet<&str> = reaching.iter().map(|(on, _)| *on).collect();
         hops.extend(routing.iter().flat_map(|on| self.stored(on)));
         hops.push(hop("Send Port", name, node));
-        hops.extend(self.receiving(node));
+        hops.extend(self.receiving(node, &[name]));
         dedup(hops)
     }
 
     /// The Parties and nodes that hand `node` work, the node, and those it
-    /// hands work to.
+    /// hands work to, over the links that carry Messages ([`carries`]);
+    /// each side in the order of its words, so every reading of one drawing
+    /// says it alike.
     fn around(&self, node: &str) -> Vec<Hop> {
         let own = format!("node/{node}");
         let mine = |id: &str| {
             id.strip_prefix(&own)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         };
-        let mut hops: Vec<Hop> = self
-            .topology
-            .links
-            .iter()
-            .filter(|link| mine(&link.to) && !mine(&link.from))
-            .map(|link| self.end(&link.from, link))
-            .collect();
-        hops.push(hop("Node", node, node));
-        hops.extend(
-            self.topology
+        let side = |inward: bool| {
+            let mut ends: Vec<Hop> = self
+                .topology
                 .links
                 .iter()
-                .filter(|link| mine(&link.from) && !mine(&link.to))
-                .map(|link| self.end(&link.to, link)),
-        );
+                .filter(|link| carries(link))
+                .filter(|link| mine(&link.to) == inward && mine(&link.from) != inward)
+                .map(|link| self.end(if inward { &link.from } else { &link.to }, link))
+                .collect();
+            ends.sort_by_cached_key(Hop::words);
+            ends
+        };
+        let mut hops = side(true);
+        hops.push(hop("Node", node, node));
+        hops.extend(side(false));
         dedup(hops)
     }
 
@@ -268,20 +307,23 @@ impl Path<'_> {
         }
     }
 
-    /// The Party that sends into `node`'s receive stage, over what.
-    fn sending(&self, node: &str) -> Vec<Hop> {
+    /// The Party that sends into `node`'s receive stage over any of the
+    /// Receive Locations `over`, and over what.
+    fn sending(&self, node: &str, over: &[&str]) -> Vec<Hop> {
         let stage = format!("node/{node}/receive");
         self.links_into(&stage)
-            .filter(|link| link.from.starts_with("party/"))
+            .filter(|link| link.from.starts_with("party/") && runs_over(link, over))
             .map(|link| self.end(&link.from, link))
             .collect()
     }
 
-    /// The Party `node`'s send stage delivers to, over what.
-    fn receiving(&self, node: &str) -> Vec<Hop> {
+    /// The Party `node`'s send stage delivers to over any of the Send Ports
+    /// `over`, and over what: the Party a Port names, else the one facing
+    /// the node.
+    fn receiving(&self, node: &str, over: &[&str]) -> Vec<Hop> {
         let stage = format!("node/{node}/send");
         self.links_out_of(&stage)
-            .filter(|link| link.to.starts_with("party/"))
+            .filter(|link| link.to.starts_with("party/") && runs_over(link, over))
             .map(|link| self.end(&link.to, link))
             .collect()
     }
@@ -312,14 +354,19 @@ impl Path<'_> {
             return Vec::new();
         }
         let mut hops = self.stored(node);
-        let mut sending = Vec::new();
+        let mut sending: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for port in ports {
             let on = self.sending_node(port);
             hops.push(hop("Send Port", port, on.unwrap_or_default()));
-            sending.extend(on);
+            if let Some(on) = on {
+                sending.entry(on).or_default().push(port);
+            }
         }
-        let sending: BTreeSet<&str> = sending.into_iter().collect();
-        hops.extend(sending.into_iter().flat_map(|on| self.receiving(on)));
+        hops.extend(
+            sending
+                .iter()
+                .flat_map(|(on, ports)| self.receiving(on, ports)),
+        );
         dedup(hops)
     }
 
