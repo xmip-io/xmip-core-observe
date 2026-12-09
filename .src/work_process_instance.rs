@@ -17,18 +17,87 @@
 //! knows of each Work Process it runs — read from the Ledger as it starts,
 //! then as its own turns write them — and the rest are read from the Ledger
 //! (`xmip_instances_v1`).
+//!
+//! **Where each went** (ADR-0066, amendment 2026-12-09; open problem 445):
+//! an Instance's path is every step the Messages it handled took — received
+//! at a Receive Location, work-processed by a Work Process, sent by a Send
+//! Port — each on the node that took it, as Xmip Storage keeps them, its
+//! hops. The owner, 2026-12-08, of the count of turns it said before:
+//! *jumps between processes or nodes is instructive. The number presented
+//! now is uninformative*. And a Receive Location's and a Send Location's
+//! Instances are listed beside a Work Process's: each Message one
+//! received, each Journey one sent, with its path. A send's Instance is the
+//! Send Location's, the one its failover took, not its Send Port's: the
+//! operator asks where it went (the owner, 2026-12-08: *more like Receive,
+//! Send (location) and then guid*).
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::failed_message::FailedMessage;
 
-/// One Work Process's Instances on one node, as published.
+/// What an Instance is a run of: Xmip's own Definitions an Instance is
+/// listed for, a closed set. A word no kind is called reads as a Work
+/// Process's, what every publication listed before 2026-12-09.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum InstanceKind {
+    /// A run of a Work Process: it keeps its own values and waits for
+    /// Messages of its key.
+    #[default]
+    WorkProcess,
+    /// A Message a Receive Location received and published.
+    ReceiveLocation,
+    /// A Message a Send Location sent, or tried, on its Journey, for its
+    /// Send Port.
+    SendLocation,
+}
+
+impl InstanceKind {
+    /// Every kind, in the order a Message meets them.
+    pub const ALL: [Self; 3] = [Self::ReceiveLocation, Self::WorkProcess, Self::SendLocation];
+
+    /// The word a publication and a query write it as.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::WorkProcess => "work-process",
+            Self::ReceiveLocation => "receive-location",
+            Self::SendLocation => "send-location",
+        }
+    }
+
+    /// The kind `word` names, exactly, or `None`.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+}
+
+impl Serialize for InstanceKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
+impl<'de> Deserialize<'de> for InstanceKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        Ok(Self::named(&word).unwrap_or_default())
+    }
+}
+
+/// One Definition's Instances on one node, as published: a Work Process's,
+/// a Receive Location's or a Send Location's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkProcessInstances {
     /// The node that runs it: `xmip:///<cluster>/node/<name>`.
     #[serde(default)]
     pub node: String,
-    /// The Work Process, by its configured name.
+    /// What its Instances are runs of.
+    #[serde(default)]
+    pub kind: InstanceKind,
+    /// The Definition, by its configured name: the Work Process, the
+    /// Receive Location or the Send Location. Named `work_process` since the
+    /// Work Process's were the only Instances listed (2026-11-25).
     #[serde(default)]
     pub work_process: String,
     /// Its newest Instances, newest first.
@@ -80,9 +149,11 @@ pub struct WorkProcessInstance {
     /// How many entries of its history came before those kept.
     #[serde(default)]
     pub earlier: u64,
-    /// How many turns it has taken.
-    #[serde(default)]
-    pub turns: u64,
+    /// Where the Messages it handled went, oldest first: each step one
+    /// took, on the node that took it. Until 2026-12-09 an Instance said
+    /// how many turns it had taken instead (open problem 445).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<InstanceHop>,
     /// When Xmip Storage last wrote it.
     #[serde(default)]
     pub updated_unix_nanos: i64,
@@ -95,6 +166,34 @@ pub struct WorkProcessInstance {
     /// runs or waits, its duration counted to now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped_unix_nanos: Option<i64>,
+}
+
+/// One step a Message took: a hop of an Instance's path.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstanceHop {
+    /// `received`, `work-processed` or `sent`.
+    #[serde(default)]
+    pub step: String,
+    /// The node that took it: `xmip:///<cluster>/node/<name>`.
+    #[serde(default)]
+    pub node: String,
+    /// The Receive Location, the Work Process or the Send Location, by its
+    /// configured name.
+    #[serde(default)]
+    pub definition: String,
+    /// For a step sent, the Send Port whose Send Location sent it; empty
+    /// for any other.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub port: String,
+    /// The Message, by its identifier.
+    #[serde(default)]
+    pub message: String,
+    /// The Journey it took the step on, by its identifier; empty for a
+    /// Message received, whose Journeys its Publication opens.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub journey: String,
+    #[serde(default)]
+    pub at_unix_nanos: i64,
 }
 
 /// One entry of an Instance's history.
@@ -119,7 +218,7 @@ mod tests {
     use super::*;
     use configure::fixture::test_cluster;
 
-    fn instance(id: &str, turns: u64, updated: i64) -> WorkProcessInstance {
+    fn instance(id: &str, updated: i64) -> WorkProcessInstance {
         WorkProcessInstance {
             instance: id.to_string(),
             state: "waiting".to_string(),
@@ -133,7 +232,15 @@ mod tests {
                 message: "m".to_string(),
                 journey: "j".to_string(),
             }],
-            turns,
+            path: vec![InstanceHop {
+                step: "received".to_string(),
+                node: test_cluster().node_scope(0),
+                definition: "OrdersIn".to_string(),
+                port: String::new(),
+                message: "m".to_string(),
+                journey: String::new(),
+                at_unix_nanos: 1,
+            }],
             updated_unix_nanos: updated,
             started_unix_nanos: 1,
             stopped_unix_nanos: Some(updated),
@@ -145,8 +252,9 @@ mod tests {
     fn a_work_processs_instances_read_back_as_written() {
         let written = WorkProcessInstances {
             node: test_cluster().node_scope(0),
+            kind: InstanceKind::WorkProcess,
             work_process: "Order in parts".to_string(),
-            instances: vec![instance("i-1", 3, 5)],
+            instances: vec![instance("i-1", 5)],
             failed_count: 1,
             failed: vec![FailedMessage {
                 journey: "j-2".to_string(),
