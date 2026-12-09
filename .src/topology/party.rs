@@ -155,6 +155,10 @@ pub fn draw(
     }
 }
 
+/// Each endpoint with a name said of it: a Location with the transport it
+/// is reached over, or a Send Port with the Party it delivers to.
+pub type EndpointNames = [(String, String)];
+
 /// Add the Parties outside the nodes of `names`, each Location reached over
 /// the transport `transports` names it with. Each Party a Send Port names
 /// as the one it delivers to — `delivered`, each endpoint a send stage
@@ -170,7 +174,7 @@ pub fn facing(
     snapshot: &Snapshot,
     root: &str,
     names: &[&str],
-    (transports, delivered): (&[(String, String)], &[(String, String)]),
+    (transports, delivered): (&EndpointNames, &EndpointNames),
     topology: &mut Topology,
 ) {
     let mut named: Vec<(&str, Vec<String>)> = Vec::new();
