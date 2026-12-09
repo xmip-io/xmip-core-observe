@@ -24,13 +24,13 @@
 //! amendment 2026-11-13). Drawn here once for both.
 
 mod boxed;
+mod measured;
 mod over;
 
 use node::Stage;
 
 use super::draw::{mood, node_id, worst};
 use super::{Relation, link_id};
-use crate::counted::Counted;
 use crate::snapshot::{HealthRecord, Snapshot};
 use crate::topology::{NodeKind, Origin, Pattern, Topology, TopologyLink, TopologyNode};
 
@@ -87,10 +87,6 @@ impl Side {
     }
 }
 
-/// Each endpoint by its name beside the word it names: a Location's
-/// transport, a Send Port's Party.
-type Paired<'a> = &'a [(String, String)];
-
 /// What is drawn: the snapshot, the cluster's root scope, the Party — its
 /// id and what it is called — and the side.
 struct Drawing<'a> {
@@ -111,7 +107,7 @@ struct Drawing<'a> {
     /// transports themselves.
     locations: bool,
     /// Each Location by its name, and the transport its address chose.
-    transports: Paired<'a>,
+    transports: &'a EndpointNames,
 }
 
 /// The Party's endpoints beneath one stage, by label, and the scope each is
@@ -160,6 +156,10 @@ pub fn draw(
     }
 }
 
+/// Each endpoint with a name said of it: a Location with the transport it
+/// is reached over, or a Send Port with the Party it delivers to.
+pub type EndpointNames = [(String, String)];
+
 /// Add the Parties outside the nodes of `names`, each Location reached over
 /// the transport `transports` names it with. Each Party a Send Port names
 /// as the one it delivers to — `delivered`, each endpoint a send stage
@@ -175,7 +175,7 @@ pub fn facing(
     snapshot: &Snapshot,
     root: &str,
     names: &[&str],
-    (transports, delivered): (Paired<'_>, Paired<'_>),
+    (transports, delivered): (&EndpointNames, &EndpointNames),
     topology: &mut Topology,
 ) {
     let mut named: Vec<(&str, Vec<String>)> = Vec::new();
@@ -291,21 +291,6 @@ impl Drawing<'_> {
         })
     }
 
-    /// What the stage `stage` of the node at `node` counted over the Party's
-    /// endpoints, each at its own scope: the whole stage's count, beneath
-    /// each kind on it (`Stage::begins`), where it is reached over every one.
-    fn volume(&self, node: &str, stage: Stage, facing: &Facing) -> u64 {
-        let measured = |at: &String| {
-            self.snapshot
-                .measure(at, Counted::at(stage))
-                .map_or(0, |count| count.value)
-        };
-        if self.over.is_none() && facing.whole {
-            return stage.begins(node).iter().map(measured).sum();
-        }
-        facing.scopes.iter().map(measured).sum()
-    }
-
     /// The link between the Party and the node `name`'s stage that faces
     /// it, where that stage is drawn and holds the Party's endpoints or
     /// none yet.
@@ -318,6 +303,7 @@ impl Drawing<'_> {
         let facing = self.facing(topology, &stage_id)?;
         let node = format!("{}/node/{name}", self.root);
         let volume = self.volume(&node, stage, &facing);
+        let latency_ms = self.latency_ms(&node, &facing);
         let (health, said) = mood(facing.worst.as_ref().map(|(_, record)| record));
         let party = &self.party;
         let (from, to, ends) = match self.side {
@@ -349,7 +335,7 @@ impl Drawing<'_> {
             state: health,
             volume,
             rate: 0.0,
-            latency_ms: 0.0,
+            latency_ms,
             progress: 0.0,
             attempts: 0,
             evidence: facing.worst.as_ref().map_or_else(

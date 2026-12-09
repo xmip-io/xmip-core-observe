@@ -66,6 +66,7 @@ fn drawn() -> Topology {
     count(&mut snapshot, "ReceiveLocation/a", Counted::Streams, 3);
     count(&mut snapshot, "ReceiveLocation/b", Counted::Streams, 4);
     count(&mut snapshot, "SendPort/a", Counted::Messages, 5);
+    count(&mut snapshot, "SendPort/a", Counted::Latency, 12_345);
     let mut topology = drawing(&snapshot, &[node().as_str()]);
     let (a, b) = (["a".to_string()], ["b".to_string()]);
     let parties = [
@@ -130,7 +131,17 @@ fn each_party_is_drawn_over_its_own_transports_on_each_side() {
         (two.protocol.as_str(), two.volume, two.state),
         ("b", 4, Health::Done)
     );
-    assert_eq!(link(&send, "party/receiving/two").volume, 5);
+    let delivered = link(&send, "party/receiving/two");
+    assert_eq!(delivered.volume, 5);
+    // The link a node delivers over takes the median from a document's
+    // drop to its arrival there, in milliseconds; a link it takes from
+    // times none (ADR-0072, amendment 2026-12-09).
+    assert!(
+        (delivered.latency_ms - 12.345).abs() < 1e-9,
+        "{}",
+        delivered.latency_ms
+    );
+    assert!(one.latency_ms.abs() < f64::EPSILON && two.latency_ms.abs() < f64::EPSILON);
 }
 
 #[test]
