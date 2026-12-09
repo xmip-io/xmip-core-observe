@@ -26,6 +26,8 @@
 //! 2026-12-09). A Dead Message Queue entry comes from its Receive Location
 //! and goes nowhere: its to is [`UNROUTED`].
 
+mod words;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use node::Stage;
@@ -34,6 +36,7 @@ use serde::Serialize;
 
 use super::{Relation, Topology, TopologyLink, XMIP_STORAGE};
 use crate::snapshot::Snapshot;
+use words::said;
 
 /// Where what a Subscription takes none of goes: what a Dead Message Queue
 /// entry's to says.
@@ -48,19 +51,6 @@ pub struct Hop {
     pub name: String,
     pub node: String,
     pub transport: String,
-}
-
-impl Hop {
-    /// The hop as a person reads it in a from or a to: `Sales orders to ERP
-    /// [TX2]`, `TX-Party 1 over file`.
-    #[must_use]
-    pub fn words(&self) -> String {
-        match (self.node.is_empty(), self.transport.is_empty()) {
-            (false, _) => format!("{} [{}]", self.name, self.node),
-            (true, false) => format!("{} over {}", self.name, self.transport),
-            (true, true) => self.name.clone(),
-        }
-    }
 }
 
 /// A scope's from and to, in words, and the hops between them in path
@@ -125,39 +115,6 @@ fn runs_over(link: &TopologyLink, over: &[&str]) -> bool {
     link.over.is_empty()
         || over.is_empty()
         || link.over.iter().any(|one| over.contains(&one.as_str()))
-}
-
-/// The hops, with the first as the from and the last of the last kind,
-/// reached the same way — over a transport or not — as the to: a node's
-/// own hop is never its to.
-fn said(hops: Vec<Hop>, beneath: bool) -> FromTo {
-    let from = hops.first().map(Hop::words).unwrap_or_default();
-    let last = hops.last().map(|hop| (hop.kind, hop.transport.is_empty()));
-    let to: Vec<String> = hops
-        .iter()
-        .rev()
-        .take_while(|hop| Some((hop.kind, hop.transport.is_empty())) == last)
-        .map(Hop::words)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    let to = to.join(", ");
-    let line = if hops.is_empty() {
-        String::new()
-    } else {
-        format!("from {from} → to {to}")
-    };
-    let path = hops.iter().map(Hop::words).collect::<Vec<_>>().join(" → ");
-    FromTo {
-        from,
-        to,
-        hops,
-        unrouted: UNROUTED,
-        line,
-        path,
-        beneath,
-    }
 }
 
 /// `xmip:///<cluster>`: what a scope beneath a node is under.
