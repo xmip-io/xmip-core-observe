@@ -26,7 +26,7 @@ use crate::counted::Counted;
 /// operator first looks, the span a load average is first read over. The
 /// assistant's choice, 2026-12-03, on the owner's *For the rest do as you
 /// recommend*.
-pub const WINDOW: Duration = Duration::from_secs(60);
+pub const WINDOW: Duration = Duration::from_mins(1);
 
 /// The share of its most, in percent, at which a resource is at its most,
 /// where the node's `[tuning] exhausted_share` does not say: ninety — with
@@ -136,7 +136,7 @@ pub fn said(time: Duration) -> String {
         format!("{millis:.1} ms")
     } else if millis < 1000.0 {
         format!("{millis:.0} ms")
-    } else if time < Duration::from_secs(60) {
+    } else if time < Duration::from_mins(1) {
         format!("{:.1} s", time.as_secs_f64())
     } else {
         format!("{} min {} s", time.as_secs() / 60, time.as_secs() % 60)

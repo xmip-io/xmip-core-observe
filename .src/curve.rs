@@ -13,7 +13,7 @@
 //! A counted kind no one is called is skipped, as a publication's reader
 //! skips it; a file that is not this shape at all is refused whole.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::counted::Counted;
 use crate::history::History;
@@ -45,22 +45,19 @@ impl Curve {
         }
     }
 
-    /// The curve as the TOML its readers read.
-    #[must_use]
-    pub fn to_toml(&self) -> String {
-        let document = Document {
-            node: self.node.clone(),
-            points: self
-                .points
-                .iter()
-                .map(|point| PointDocument {
-                    counted: point.counted.word().to_string(),
-                    observed_unix_nanos: point.observed_unix_nanos,
-                    value: point.value,
-                })
-                .collect(),
+    /// The curve as the TOML its readers read, written from its points
+    /// where they lie.
+    ///
+    /// # Errors
+    ///
+    /// Where the curve cannot be written as TOML, in the writer's words;
+    /// until 2026-12-09 it was written as nothing at all.
+    pub fn to_toml(&self) -> Result<String, String> {
+        let view = View {
+            node: &self.node,
+            points: Points(&self.points),
         };
-        toml::to_string(&document).unwrap_or_default()
+        toml::to_string(&view).map_err(|error| error.to_string())
     }
 
     /// A curve read back from its TOML: every point at the curve's node, its
@@ -90,7 +87,36 @@ impl Curve {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+/// A curve as its file says it, borrowed from it.
+#[derive(Serialize)]
+struct View<'a> {
+    node: &'a str,
+    points: Points<'a>,
+}
+
+/// The points, each as [`PointView`] writes it.
+struct Points<'a>(&'a [Count]);
+
+impl Serialize for Points<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter().map(|point| PointView {
+            counted: point.counted.word(),
+            observed_unix_nanos: point.observed_unix_nanos,
+            value: point.value,
+        }))
+    }
+}
+
+/// One point as the file says it.
+#[derive(Serialize)]
+struct PointView {
+    counted: &'static str,
+    observed_unix_nanos: i64,
+    value: u64,
+}
+
+/// A curve as its file is read.
+#[derive(Deserialize)]
 struct Document {
     #[serde(default)]
     node: String,
@@ -98,7 +124,8 @@ struct Document {
     points: Vec<PointDocument>,
 }
 
-#[derive(Serialize, Deserialize)]
+/// One point as the file is read.
+#[derive(Deserialize)]
 struct PointDocument {
     counted: String,
     #[serde(default)]
@@ -144,7 +171,7 @@ mod tests {
             "the node's own bytes, nothing rolled up"
         );
 
-        let text = curve.to_toml();
+        let text = curve.to_toml().expect("writes");
         assert!(text.contains("counted = \"bytes\""), "{text}");
         assert_eq!(Curve::read(&text), Ok(curve));
     }

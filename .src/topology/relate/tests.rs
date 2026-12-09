@@ -208,13 +208,13 @@ fn swapped_roles_swap_relations() {
             Member::new(&member.node, &roles, member.storage_place)
         })
         .collect();
-    let swap = |name: &String| {
-        if *name == one {
+    let swap = |name: &str| {
+        if name == one {
             other.clone()
-        } else if *name == other {
+        } else if name == other {
             one.clone()
         } else {
-            name.clone()
+            name.to_owned()
         }
     };
     let first = related(&relations(&root(), &members, &Snapshot::new()));
@@ -314,14 +314,14 @@ fn with_nothing_processing_receiving_hands_to_sending_and_the_combined_lane_keep
         .map(|(from, to)| (from.node.as_str(), to.node.as_str()))
         .collect();
     assert_eq!(pairs, [(name(0).as_str(), name(1).as_str())]);
-    assert!(handed_over(&[]).is_empty());
+    assert_eq!(handed_over(&[]), [] as [(&Member, &Member); 0]);
 }
 
 #[test]
 fn work_is_handed_from_each_that_receives_to_each_that_processes_and_on() {
     let members = cluster(&|name| name.to_string());
     let pairs = handed(&members);
-    assert!(!pairs.is_empty());
+    assert_ne!(pairs, [] as [(String, Stage, String, Stage); 0]);
     for (from, from_stage, to, to_stage) in &pairs {
         let serving = |name: &str, stage: Stage| {
             members
@@ -331,7 +331,7 @@ fn work_is_handed_from_each_that_receives_to_each_that_processes_and_on() {
         assert!(serving(from, *from_stage) && serving(to, *to_stage));
         assert_eq!(from_stage.next(), Some(*to_stage));
     }
-    assert!(handed(&[]).is_empty());
+    assert_eq!(handed(&[]), [] as [(String, Stage, String, Stage); 0]);
 }
 
 mod riding;

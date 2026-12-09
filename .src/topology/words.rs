@@ -7,6 +7,8 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::word::{self, Worded};
+
 /// A closed set of words, each variant one word and the name a person reads
 /// it by, with the variant a word no variant is called reads as.
 macro_rules! worded {
@@ -54,16 +56,25 @@ macro_rules! worded {
             }
         }
 
+        impl Worded for $kind {
+            fn written(self) -> &'static str {
+                self.word()
+            }
+
+            fn reading(word: &str) -> Self {
+                Self::named(word).unwrap_or_default()
+            }
+        }
+
         impl Serialize for $kind {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                serializer.serialize_str(self.word())
+                word::serialize(self, serializer)
             }
         }
 
         impl<'de> Deserialize<'de> for $kind {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let word = String::deserialize(deserializer)?;
-                Ok(Self::named(&word).unwrap_or_default())
+                word::deserialize(deserializer)
             }
         }
     };

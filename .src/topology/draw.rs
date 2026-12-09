@@ -55,7 +55,7 @@ const NODE_ID: &str = "node/";
 /// The id of the node called `name`.
 #[must_use]
 pub fn node_id(name: &str) -> String {
-    joined(&[NODE_ID, name])
+    [NODE_ID, name].concat()
 }
 
 /// Whether `id` is the node called `name` or a thing drawn beneath it,
@@ -68,28 +68,17 @@ pub fn owns(name: &str, id: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// `parts` written one after another, in one allocation: what a drawing
-/// writes its ids and scopes with, thousands a round, where `format!` grows
-/// its text as it writes and allocates several times for one.
-#[must_use]
-pub fn joined(parts: &[&str]) -> String {
-    let mut text = String::with_capacity(parts.iter().map(|part| part.len()).sum());
-    for part in parts {
-        text.push_str(part);
-    }
-    text
-}
-
 /// The last segment of a scope: what a thing is called.
 #[must_use]
 pub fn label(scope: &str) -> &str {
     scope.rsplit('/').next().unwrap_or(scope)
 }
 
-/// The worst record at or beneath `scope`, if anything was published there.
+/// The worst record at or beneath `scope`, if anything was published there:
+/// that one copied, and no other ([`Snapshot::worst_record`]).
 #[must_use]
 pub fn worst(snapshot: &Snapshot, scope: &str) -> Option<HealthRecord> {
-    snapshot.health(scope).into_iter().next()
+    snapshot.worst_record(scope).cloned()
 }
 
 /// What a drawn thing at `scope` shows (ADR-0041): the mood of the record
@@ -130,7 +119,10 @@ pub const fn origin(worst: Option<&HealthRecord>) -> Origin {
 
 /// `part` of `whole`, from zero to one; zero of nothing.
 #[must_use]
-#[allow(clippy::cast_precision_loss)] // a share is a figure to read, not a count
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a share is a figure to read, not a count"
+)]
 pub fn fraction(part: usize, whole: usize) -> f64 {
     if whole == 0 {
         0.0
@@ -152,7 +144,7 @@ pub fn members(snapshot: &Snapshot, root: &str, members: &[Member]) -> Vec<Topol
     let mut drawn = Vec::with_capacity(1 + members.len());
     drawn.push(cluster(&beneath, root));
     for member in members {
-        let scope = joined(&[root, "/", NODE, "/", &member.node]);
+        let scope = [root, "/", NODE, "/", member.node.as_str()].concat();
         let own = beneath.within(&scope);
         let at = drawn.len();
         stages(&own, &member.node, &scope, &mut drawn);
@@ -243,8 +235,8 @@ pub fn stages(beneath: &Beneath<'_>, name: &str, scope: &str, drawn: &mut Vec<To
         if !declared.can(stage) && !reported {
             continue;
         }
-        let (at, parent) = (joined(&[scope, "/", stage.name()]), node_id(name));
-        let id = joined(&[&parent, "/", stage.name()]);
+        let (at, parent) = ([scope, "/", stage.name()].concat(), node_id(name));
+        let id = [parent.as_str(), "/", stage.name()].concat();
         // Labeled by its title, Work Process for the process stage; the id
         // and the scope keep the word (ADR-0027, amendment 2026-11-11).
         let kind = (stage.title().to_string(), NodeKind::Stage);
@@ -257,8 +249,8 @@ pub fn stages(beneath: &Beneath<'_>, name: &str, scope: &str, drawn: &mut Vec<To
         // its scopes hold (ADR-0018, amendment 2026-11-11).
         for endpoint in placed(beneath, scope, stage) {
             let on = &drawn[staged];
-            let within = joined(&[&on.scope, "/", endpoint]);
-            let ids = (joined(&[&on.id, "/", endpoint]), on.id.clone());
+            let within = [on.scope.as_str(), "/", endpoint].concat();
+            let ids = ([on.id.as_str(), "/", endpoint].concat(), on.id.clone());
             let worst = beneath.worst(&within);
             let kind = (endpoint.to_string(), NodeKind::Endpoint);
             drawn.push(part(worst, ids, kind, within));

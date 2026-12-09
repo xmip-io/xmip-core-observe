@@ -7,8 +7,10 @@
 
 use serde::{Deserialize, Serialize};
 
-/// One member not heard, by one node.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// One member not heard, by one node: a publication writes it as it is, and
+/// reads a field it leaves out as empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Unheard {
     /// The node that does not hear it: `xmip:///<cluster>/node/<name>`.
     pub by: String,
@@ -29,39 +31,6 @@ impl Unheard {
         let stamped = codec::civil::rfc3339_nanos(i128::from(self.since_unix_nanos));
         let second = stamped.split('.').next().unwrap_or(&stamped);
         format!("not hearing {} since {second}Z: {}", self.node, self.why)
-    }
-}
-
-/// An unheard member as a publication writes it.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct UnheardDocument {
-    #[serde(default)]
-    by: String,
-    #[serde(default)]
-    node: String,
-    #[serde(default)]
-    since_unix_nanos: i64,
-    #[serde(default)]
-    why: String,
-}
-
-impl UnheardDocument {
-    pub(crate) fn of(unheard: &Unheard) -> Self {
-        Self {
-            by: unheard.by.clone(),
-            node: unheard.node.clone(),
-            since_unix_nanos: unheard.since_unix_nanos,
-            why: unheard.why.clone(),
-        }
-    }
-
-    pub(crate) fn into_unheard(self) -> Unheard {
-        Unheard {
-            by: self.by,
-            node: self.node,
-            since_unix_nanos: self.since_unix_nanos,
-            why: self.why,
-        }
     }
 }
 

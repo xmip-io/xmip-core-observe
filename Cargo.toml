@@ -45,3 +45,4 @@ xcore = { workspace = true, features = ["test-support"] }
 file = { workspace = true, features = ["test-support"] }
 
 [lints]
+workspace = true

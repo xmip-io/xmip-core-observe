@@ -24,6 +24,7 @@ use node::Scope;
 type Entry<'a> = (&'a str, &'a HealthRecord);
 
 /// What is at and beneath each scope of one snapshot.
+#[derive(Debug)]
 pub struct Beneath<'a> {
     snapshot: &'a Snapshot,
     /// Every record by the path its scope names, in the paths' order

@@ -49,6 +49,10 @@ pub(super) fn by_id(places: &[Place]) -> HashMap<&str, Point> {
 /// join; one where no line passes any thing. A map is clear where this is
 /// at least [`CLEARANCE`].
 #[must_use]
+#[expect(
+    clippy::iter_over_hash_type,
+    reason = "the nearest is one in any order"
+)]
 pub fn clearance(places: &[Place], lines: &[(&str, &str)]) -> f64 {
     let at = by_id(places);
     let mut nearest: f64 = 1.0;
@@ -73,6 +77,10 @@ pub fn clearance(places: &[Place], lines: &[(&str, &str)]) -> f64 {
 /// nearest another line runs to it. `at` holds where the others stand. A
 /// measure that falls to `bar` stops there: a candidate no clearer than one
 /// already found is not measured further.
+#[expect(
+    clippy::iter_over_hash_type,
+    reason = "the nearest is one in any order"
+)]
 pub(super) fn clearance_at(
     at: &HashMap<&str, Point>,
     lines: &[(&str, &str)],

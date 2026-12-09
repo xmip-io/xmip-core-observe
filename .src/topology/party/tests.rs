@@ -43,14 +43,14 @@ fn count(snapshot: &mut Snapshot, at: &str, counted: Counted, value: u64) {
 
 /// The snapshot's nodes `names` drawn, declaring nothing.
 fn drawing(snapshot: &Snapshot, names: &[&str]) -> Topology {
-    let named: Vec<Member> = names
+    let declaring: Vec<Member> = names
         .iter()
         .map(|name| Member::new(name, &[], None))
         .collect();
     Topology {
         source: String::new(),
         observed_unix_nanos: 9,
-        nodes: members(snapshot, &root(), &named),
+        nodes: members(snapshot, &root(), &declaring),
         links: Vec::new(),
     }
 }
@@ -218,9 +218,8 @@ fn a_party_a_send_port_names_is_drawn_by_its_name_and_the_numbered_one_over_the_
     count(&mut snapshot, "send/Orders", Counted::Messages, 2);
     count(&mut snapshot, "send/Invoices", Counted::Messages, 3);
     count(&mut snapshot, "send/Stock", Counted::Messages, 4);
-    let transports: Vec<(String, String)> = ["In", "Orders", "Invoices", "Stock"]
-        .map(|one| (one.to_string(), "file".to_string()))
-        .to_vec();
+    let transports =
+        ["In", "Orders", "Invoices", "Stock"].map(|one| (one.to_string(), "file".to_string()));
     let to = |port: &str, party: &str| (port.to_string(), party.to_string());
     let delivered = [to("Orders", "Party-A"), to("Invoices", "Party-A")];
     let mut topology = drawing(&snapshot, &[node().as_str()]);

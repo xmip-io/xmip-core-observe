@@ -63,6 +63,7 @@ pub struct Item {
 pub const DEFAULT_ITEM_CAPACITY: usize = 512;
 
 /// A bounded ring of the most recent observed items.
+#[derive(Debug)]
 pub struct Activity {
     capacity: usize,
     items: VecDeque<Item>,

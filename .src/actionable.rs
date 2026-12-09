@@ -22,11 +22,11 @@ use crate::{DeadMessage, EventSubscription, FailedMessage, Subscription};
 pub fn held(scope: &str) -> Option<&'static ObjectType> {
     let scope = Scope::new(scope);
     scope.node()?;
-    let beneath: Vec<&str> = scope.segments().skip(3).collect();
-    match beneath.as_slice() {
-        [] => Some(&NODE),
-        [stage] => Stage::named(stage).map(|_| &STAGE),
-        [stage, _] => Stage::named(stage).map(|stage| match stage {
+    let mut beneath = scope.segments().skip(3);
+    match (beneath.next(), beneath.next(), beneath.next()) {
+        (None, _, _) => Some(&NODE),
+        (Some(stage), None, _) => Stage::named(stage).map(|_| &STAGE),
+        (Some(stage), Some(_), None) => Stage::named(stage).map(|stage| match stage {
             Stage::Receive => &RECEIVE_LOCATION,
             Stage::Process => &WORK_PROCESS,
             Stage::Send => &SEND_PORT,

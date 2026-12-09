@@ -16,6 +16,7 @@ use crate::snapshot::{Count, HealthRecord, Snapshot};
 /// once per figure it has. Read here
 /// once, an exporter writes each scope's text once ([`Reading::scopes`])
 /// and each point takes its scope's by [`Point::at`].
+#[derive(Debug)]
 pub struct Reading<'s> {
     scopes: Vec<&'s str>,
     health: Vec<(&'s HealthRecord, usize)>,
@@ -77,6 +78,7 @@ impl<'s> Reading<'s> {
 }
 
 /// The points of one figure in a [`Reading`].
+#[derive(Debug)]
 pub struct Points<'r, 's> {
     source: Source,
     health: std::slice::Iter<'r, (&'s HealthRecord, usize)>,
