@@ -9,7 +9,7 @@
 //! surface reading a snapshot lists every node's Dead Message Queue without
 //! touching one, opens an entry to show its properties and its declines, and
 //! leaves an Operator's Replay as an order: the act its type, a Message,
-//! declares ([`crate::action::MESSAGE`]).
+//! declares (`action::MESSAGE`).
 
 use serde::{Deserialize, Serialize};
 

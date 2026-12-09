@@ -7,7 +7,7 @@
 //! The node publishes, for each Port it sends, how many wait and the oldest
 //! of them with why, so a surface reading a snapshot lists them at the
 //! Port's scope without touching a node, and leaves an act on one as an
-//! order on its Journey ([`crate::action::JOURNEY`]). The rest are read from Xmip Storage a
+//! order on its Journey (`action::JOURNEY`). The rest are read from Xmip Storage a
 //! page at a time, through the runtime's library.
 //!
 //! **Now, and what was.** `count`, `messages` and `blocked` are the Port's
