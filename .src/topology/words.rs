@@ -170,6 +170,30 @@ worded!(Pattern, SendReceive, {
     Retry => "retry" as "Retry",
 });
 
+impl Pattern {
+    /// What a line drawn in this pattern means, one sentence: what the
+    /// Topology's legend says of it on hover, Web and Desktop alike (the
+    /// owner, 2026-12-09: *The labels for working lines, in the bottom. They
+    /// also have to stay, like the status bar*; ADR-0052, amendment
+    /// 2026-12-08).
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Pattern::RequestResponse => "A request followed by its correlated response.",
+            Pattern::SendReceive => "One payload sent to a distinct receive or completion event.",
+            Pattern::PublishConsume => {
+                "A producer publishes to an intermediary, and a consumer takes it from there later."
+            }
+            Pattern::Streaming => "A sustained flow of data from a producer to a consumer.",
+            Pattern::FireAndForget => "A one-way send that expects no reply.",
+            Pattern::Session => {
+                "Independent messages in either direction over one persistent connection."
+            }
+            Pattern::Retry => "A delivery that failed, followed by one or more attempts.",
+        }
+    }
+}
+
 /// How the two ends of a link are related in their cluster: by the roles
 /// each declares and the order of `[storage] nodes`, never by a name (the
 /// owner, 2026-11-12: *Related by its role in the cluster, not by name*;
@@ -208,6 +232,41 @@ worded!(Relation, Traffic, {
     OperatesAndMonitors => "operates-and-monitors" as "operates and monitors",
     Traffic => "traffic" as "traffic",
 });
+
+impl Relation {
+    /// What a line of this relation means, one sentence, by the roles its
+    /// ends declare: what the Topology's legend says of it on hover, as
+    /// [`Pattern::meaning`] does.
+    #[must_use]
+    pub const fn meaning(self) -> &'static str {
+        match self {
+            Relation::WritesInto => {
+                "A node writing into a Storage node, as that Storage node measured it."
+            }
+            Relation::HandsWorkTo => {
+                "A node serving a stage handing its work, through Xmip Storage, to each node \
+                 serving the next."
+            }
+            Relation::CopiesTo => {
+                "The first-listed Storage node copying what it holds to each one listed after it."
+            }
+            Relation::Operates => {
+                "A node declaring the operational role, to every other member of its cluster."
+            }
+            Relation::Monitors => {
+                "A node declaring the monitoring role, to every other member of its cluster."
+            }
+            Relation::OperatesAndMonitors => {
+                "A node declaring the operational and the monitoring role, to every other member \
+                 of its cluster."
+            }
+            Relation::Traffic => {
+                "Observed traffic no relation explains: inside a node, or between a node and a \
+                 Party."
+            }
+        }
+    }
+}
 
 /// Where a Storage node of several stands among them, as it reports itself
 /// while it runs (`persist`'s election; ADR-0056, amendment 2026-10-22):
@@ -275,6 +334,21 @@ mod tests {
         assert_eq!(Origin::default(), Origin::Both);
         assert_eq!(Pattern::default(), Pattern::SendReceive);
         assert_eq!(Relation::default(), Relation::Traffic);
+    }
+
+    #[test]
+    fn every_pattern_and_relation_says_what_its_line_means_in_one_sentence() {
+        let meanings = Pattern::ALL
+            .iter()
+            .map(|pattern| pattern.meaning())
+            .chain(Relation::ALL.iter().map(|relation| relation.meaning()));
+        let mut said = std::collections::BTreeSet::new();
+
+        for meaning in meanings {
+            assert!(meaning.ends_with('.'), "{meaning}");
+            assert_eq!(meaning.matches(". ").count(), 0, "{meaning}");
+            assert!(said.insert(meaning), "said twice: {meaning}");
+        }
     }
 
     #[test]

@@ -147,9 +147,10 @@ which is history (`FailedMessages`: node, Send Port, `count`, `blocked`, each
 every Work Process a node runs, its newest Instances — each running,
 waiting, failed, dismissed or completed, what it waits for and until when,
 its Correlation keys, its code, why and the Journey that failed it, its own
-values and its history of Messages — and the Messages that failed in its
-queue (`WorkProcessInstances`, `WorkProcessInstance`, `InstanceHandled`;
-`runtime-model.md` section 22; ADR-0066, amendment 2026-11-25), kept by node
+values, when it started and stopped, and its history of Messages — and
+the Messages that failed in its queue (`WorkProcessInstances`,
+`WorkProcessInstance`, `InstanceHandled`; `runtime-model.md` section 22;
+ADR-0066, amendments 2026-11-25 and 2026-12-08), kept by node
 and Work Process (`Snapshot::record_work_process_instances`), as
 `[[work_process_instances]]`. A snapshot
 is read and never acted on: an operator's act on any of them is asked at a
