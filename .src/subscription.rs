@@ -2,7 +2,7 @@
 //! leads, the file it is configured in, whether an operator has paused it,
 //! and what it has picked up and holds (ADR-0013, amendment 2026-09-30).
 //!
-//! A Subscription is configuration: drawn in an Xmip Application, bound by
+//! A Subscription is configuration: drawn in a Xmip Application, bound by
 //! a node's TOML, added and removed there and nowhere else (ADR-0064). The
 //! runtime keeps its standing — paused or active, and the Messages it holds
 //! while paused — in the node's runtime store; what a surface lists is this

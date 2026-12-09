@@ -17,7 +17,7 @@
 //! Xmip in the middle, its receiving, work-processing and sending nodes on
 //! the path, and Xmip Storage beneath them as the support it is, as the
 //! Reference Environment map draws them (the owner, 2026-12-05: *I do not
-//! mind the DS nodes being there. It is just not the focus an Xmip user
+//! mind the DS nodes being there. It is just not the focus a Xmip user
 //! wants. Xmip in center and its RX, EX and TXs*; ADR-0052, amendment
 //! 2026-12-05). The stage roles first: a node serving
 //! one stage alone stands on the path rows in that stage's column —
