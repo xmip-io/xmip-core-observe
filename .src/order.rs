@@ -3,14 +3,16 @@
 //! acts and their words ([`Act`]), what they act on ([`Noun`]) and which acts
 //! each takes, and the one act asked of a node ([`Order`]).
 //!
-//! Four things an operator acts on are published by a node: its Event
+//! Five things an operator acts on are published by a node: its Event
 //! subscriptions, its Subscriptions, the Messages its Dead Message Queue
-//! keeps and the Messages it sends ([`Noun`]). An Event subscription is
-//! paused, resumed or removed; a Subscription is paused or resumed only,
-//! since it is added and removed in the TOML configuration of the Xmip
-//! Application that draws it; a Message in the Dead Message Queue is
-//! replayed (ADR-0052, amendment 2026-10-01); a Message that failed is
-//! retried or dismissed (`runtime-model.md` section 13).
+//! keeps, the Messages it sends, and the scopes at and beneath it
+//! ([`Noun`]). An Event subscription is paused, resumed or removed; a
+//! Subscription is paused or resumed only, since it is added and removed in
+//! the TOML configuration of the Xmip Application that draws it; a Message
+//! in the Dead Message Queue is replayed (ADR-0052, amendment 2026-10-01); a
+//! Message that failed is retried or dismissed (`runtime-model.md` section
+//! 13); a scope is paused or resumed, the two acts the operator boundary
+//! carries (ADR-0027 clause 5; ADR-0014, amendment 2026-12-09).
 //!
 //! Every act reaches its node through Xmip Storage: the node a surface
 //! reaches admits it and writes it there, and the node it is asked of takes
@@ -21,7 +23,8 @@
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Act {
     /// Hold it: an Event subscription keeps queuing and hands nothing over,
-    /// a Subscription holds what it matches and picks nothing up.
+    /// a Subscription holds what it matches and picks nothing up, a scope
+    /// takes no new work.
     Pause,
     /// Let go: what was held is handed over or picked up, oldest first.
     Resume,
@@ -79,15 +82,19 @@ pub enum Noun {
     DeadMessage,
     /// A Message a node sends, by its Journey's identifier.
     Message,
+    /// A scope at or beneath a node, by its Xmip URI: the node, a stage of
+    /// it, a Receive Location or a Send Port.
+    Scope,
 }
 
 impl Noun {
     /// Every noun an act names.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::EventSubscription,
         Self::Subscription,
         Self::DeadMessage,
         Self::Message,
+        Self::Scope,
     ];
 
     /// The word an act names it by.
@@ -98,6 +105,7 @@ impl Noun {
             Self::Subscription => "subscription",
             Self::DeadMessage => "dead-message",
             Self::Message => "message",
+            Self::Scope => "scope",
         }
     }
 
@@ -112,7 +120,7 @@ impl Noun {
     pub const fn acts(self) -> &'static [Act] {
         match self {
             Self::EventSubscription => &[Act::Pause, Act::Resume, Act::Remove],
-            Self::Subscription => &[Act::Pause, Act::Resume],
+            Self::Subscription | Self::Scope => &[Act::Pause, Act::Resume],
             Self::DeadMessage => &[Act::Replay],
             Self::Message => &[Act::Retry, Act::Dismiss],
         }
@@ -150,6 +158,7 @@ impl Noun {
             Self::Subscription => "subscription",
             Self::DeadMessage => "dead-message",
             Self::Message => "message",
+            Self::Scope => "scope",
         };
         format!("{noun}.{}", act.word())
     }
@@ -162,6 +171,7 @@ impl Noun {
             Self::Subscription => "a Subscription",
             Self::DeadMessage => "a Message in the Dead Message Queue",
             Self::Message => "a Message that failed",
+            Self::Scope => "a scope",
         }
     }
 }
@@ -173,8 +183,8 @@ pub struct Order {
     pub node: String,
     pub noun: Noun,
     /// Which one: an Event subscription's number, a Subscription's name, a
-    /// Message's identifier in the Dead Message Queue, or a failed Message's
-    /// Journey's identifier.
+    /// Message's identifier in the Dead Message Queue, a failed Message's
+    /// Journey's identifier, or a scope at or beneath the node.
     pub target: String,
     pub act: Act,
     /// Who acted, for the audit record.
@@ -215,5 +225,11 @@ mod tests {
         );
         assert!(Noun::DeadMessage.act("retry").is_err());
         assert_eq!(Noun::named("message"), Some(Noun::Message));
+        assert_eq!(Noun::named("scope"), Some(Noun::Scope));
+        assert_eq!(Noun::Scope.act("pause"), Ok(Act::Pause));
+        assert_eq!(Noun::Scope.act("resume"), Ok(Act::Resume));
+        assert_eq!(Noun::Scope.action(Act::Resume), "scope.resume");
+        let retried = Noun::Scope.act("retry").expect_err("refused");
+        assert!(retried.contains("the acts are pause, resume"), "{retried}");
     }
 }

@@ -159,10 +159,11 @@ node's door and reaches its node through Xmip Storage (ADR-0014, amendment
 remove, replay, retry and dismiss once, and `Noun` says which acts each takes — an
 Event subscription pause, resume and remove, a Subscription pause and resume
 only, since it is added and removed in the TOML configuration, a Message in
-the Dead Message Queue (`dead-message`) replay only, and a Message that
+the Dead Message Queue (`dead-message`) replay only, a Message that
 failed (`message`, by its Journey's identifier) retry and dismiss (`runtime-model.md`
 section 13), at a Send Port or a Work Process alike
-(ADR-0066, amendment 2026-11-25).
+(ADR-0066, amendment 2026-11-25), and a scope at or beneath a node
+(`scope`, by its Xmip URI) pause and resume (ADR-0014, amendment 2026-12-09).
 
 ## Scopes, the clock and the surfaces
 
