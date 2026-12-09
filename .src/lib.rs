@@ -42,7 +42,7 @@ pub use curve::Curve;
 pub use dead_message::DeadMessage;
 pub use event_subscription::EventSubscription;
 pub use failed_message::{FailedMessage, FailedMessages, LastFailure};
-pub use figure::{FIGURES, Figure, Kind, Point, Points, Reading};
+pub use figure::{FIGURES, Figure, Kind, Point, Points, Reading, grouped};
 pub use health::{Health, Standing};
 pub use history::{DEFAULT_SERIES_CAPACITY, History};
 pub use naming::Naming;

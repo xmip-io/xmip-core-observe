@@ -52,6 +52,16 @@ pub enum Counted {
     /// The room left where the node's own Xmip Storage keeps its files, in
     /// bytes.
     Room,
+    /// The median time from a document's drop at its Receive Location to
+    /// its arrival where a Send Port sent it, over the Port's latest sends,
+    /// in microseconds (ADR-0072, amendment 2026-12-09).
+    Latency,
+    /// The bytes the node's own Xmip Storage keeps in its files.
+    Stored,
+    /// How fast what the node's own Xmip Storage keeps grew since the node
+    /// started, in bytes an hour; zero where it did not grow, and none
+    /// before time has passed since the node first measured it.
+    Growth,
 }
 
 /// How a figure of many scopes reads at the scope above them: what
@@ -100,7 +110,7 @@ impl Rollup {
 
 impl Counted {
     /// Every kind, in the order a publication lists them.
-    pub const ALL: [Counted; 16] = [
+    pub const ALL: [Counted; 19] = [
         Counted::Streams,
         Counted::Messages,
         Counted::Journeys,
@@ -117,6 +127,9 @@ impl Counted {
         Counted::Waited,
         Counted::Sync,
         Counted::Room,
+        Counted::Latency,
+        Counted::Stored,
+        Counted::Growth,
     ];
 
     /// The pressure on what a node bounds (ADR-0076 clause 1), in the order
@@ -155,6 +168,9 @@ impl Counted {
             Counted::Waited => "waited_ms",
             Counted::Sync => "sync_us",
             Counted::Room => "room_bytes",
+            Counted::Latency => "latency_us",
+            Counted::Stored => "stored_bytes",
+            Counted::Growth => "growth_bytes_per_hour",
         }
     }
 
@@ -181,17 +197,30 @@ impl Counted {
     #[must_use]
     pub const fn rollup(self) -> Rollup {
         match self {
-            Counted::Waited | Counted::Sync => Rollup::Longest,
+            Counted::Waited | Counted::Sync | Counted::Latency => Rollup::Longest,
             Counted::Room => Rollup::Least,
             _ => Rollup::Sum,
         }
     }
 
     /// Whether the kind is pressure on what a node bounds
-    /// ([`Counted::PRESSURE`]).
+    /// ([`Counted::PRESSURE`]): named, never told by its place, so a kind
+    /// added after them is none of them unless it is.
     #[must_use]
     pub const fn pressure(self) -> bool {
-        self as usize >= Counted::Threads as usize
+        matches!(
+            self,
+            Counted::Threads
+                | Counted::ThreadsMost
+                | Counted::Places
+                | Counted::PlacesMost
+                | Counted::HeldBytes
+                | Counted::HeldBytesMost
+                | Counted::Waiting
+                | Counted::Waited
+                | Counted::Sync
+                | Counted::Room
+        )
     }
 }
 
@@ -219,7 +248,10 @@ mod tests {
                 "waiting",
                 "waited_ms",
                 "sync_us",
-                "room_bytes"
+                "room_bytes",
+                "latency_us",
+                "stored_bytes",
+                "growth_bytes_per_hour"
             ]
         );
         for counted in Counted::ALL {
@@ -238,7 +270,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pressure_is_every_kind_after_the_six_and_each_rolls_up_as_it_reads() {
+    fn the_pressure_is_the_ten_it_names_and_each_rolls_up_as_it_reads() {
         let pressure: Vec<Counted> = Counted::ALL
             .into_iter()
             .filter(|counted| counted.pressure())
@@ -247,6 +279,9 @@ mod tests {
         assert_eq!(Counted::Waited.rollup().of([3, 9, 4]), Some(9), "longest");
         assert_eq!(Counted::Sync.rollup().of([3, 9]), Some(9));
         assert_eq!(Counted::Room.rollup().of([30, 9, 40]), Some(9), "least");
+        assert_eq!(Counted::Latency.rollup().of([3, 9]), Some(9), "longest");
+        assert_eq!(Counted::Stored.rollup().of([3, 9]), Some(12), "summed");
+        assert!(!Counted::Latency.pressure() && !Counted::Stored.pressure());
         assert_eq!(Counted::Threads.rollup().of([3, 9]), Some(12), "summed");
         assert_eq!(Counted::Bytes.rollup().of([u64::MAX, 1]), Some(u64::MAX));
         assert_eq!(Counted::Streams.rollup().of([]), None);

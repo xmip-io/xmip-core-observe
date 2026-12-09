@@ -249,6 +249,35 @@ impl Drawing<'_> {
         }
     }
 
+    /// The longest median from a document's drop to its arrival, in
+    /// milliseconds, over the Send Ports beneath the send stage at `scope`
+    /// that reach the Party — the whole stage's where it is reached over
+    /// every one: what a link a node delivers to the Party over takes
+    /// (ADR-0072, amendment 2026-12-09). Zero where none was timed, or the
+    /// Party sends rather than receives.
+    fn latency_ms(&self, scope: &str, facing: &Facing) -> f64 {
+        if !matches!(self.side, Side::Receiving) {
+            return 0.0;
+        }
+        let measured = |at: &str| {
+            self.snapshot
+                .measure(at, Counted::Latency)
+                .map(|count| count.value)
+        };
+        let longest = match self.over {
+            None => measured(scope),
+            Some(_) => facing
+                .endpoints
+                .iter()
+                .filter_map(|endpoint| measured(&format!("{scope}/{endpoint}")))
+                .max(),
+        };
+        longest.map_or(0.0, |micros| {
+            let whole = f64::from(u32::try_from(micros / 1000).unwrap_or(u32::MAX));
+            whole + f64::from(u32::try_from(micros % 1000).unwrap_or(0)) / 1000.0
+        })
+    }
+
     /// The link between the Party and the node `name`'s stage that faces
     /// it, where that stage is drawn and holds the Party's endpoints or
     /// none yet.
@@ -261,6 +290,7 @@ impl Drawing<'_> {
         let facing = self.facing(topology, &stage_id)?;
         let scope = format!("{}/node/{name}/{}", self.root, stage.name());
         let volume = self.volume(&scope, stage, &facing);
+        let latency_ms = self.latency_ms(&scope, &facing);
         let (health, said) = mood(facing.worst.as_ref().map(|(_, record)| record));
         let party = &self.party;
         let (from, to, ends) = match self.side {
@@ -292,7 +322,7 @@ impl Drawing<'_> {
             state: health,
             volume,
             rate: 0.0,
-            latency_ms: 0.0,
+            latency_ms,
             progress: 0.0,
             attempts: 0,
             evidence: facing.worst.as_ref().map_or_else(

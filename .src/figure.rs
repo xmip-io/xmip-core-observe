@@ -115,7 +115,7 @@ const fn pressed(
 }
 
 /// Every figure, in the order an export writes them.
-pub const FIGURES: [Figure; 18] = [
+pub const FIGURES: [Figure; 21] = [
     Figure {
         segments: &["xmip", "health"],
         unit: "{mood}",
@@ -241,6 +241,31 @@ pub const FIGURES: [Figure; 18] = [
          absent where it keeps none or its system cannot say.",
         Counted::Room,
     ),
+    counted(
+        &["xmip", Counted::Latency.word()],
+        "us",
+        "The median time from a document's drop at its Receive Location to its arrival where \
+         a Send Port sent it, over the Port's latest sends, in microseconds: on the node's own \
+         clock where its Publication handed it on in memory, else between the clocks of the \
+         node that received it and the node that sent it.",
+        Kind::Gauge,
+        Counted::Latency,
+    ),
+    counted(
+        &["xmip", Counted::Stored.word()],
+        "By",
+        "The bytes the node's own Xmip Storage keeps in its files; absent where it keeps none.",
+        Kind::Gauge,
+        Counted::Stored,
+    ),
+    counted(
+        &["xmip", Counted::Growth.word()],
+        "By/h",
+        "How fast what the node's own Xmip Storage keeps grew since the node started, in bytes \
+         an hour; zero where it did not grow.",
+        Kind::Gauge,
+        Counted::Growth,
+    ),
 ];
 
 impl Figure {
@@ -266,6 +291,22 @@ impl Figure {
         }
         name
     }
+}
+
+/// A figure's value as every surface writes it, a comma between each
+/// group of three digits: `1,234`. Written once, for the surfaces and the
+/// Reports read from what a node published alike.
+#[must_use]
+pub fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
 }
 
 /// A snapshot read for export, in one pass over each of its two maps: the
@@ -434,6 +475,8 @@ mod tests {
         }
         assert_eq!(Figure::of(Counted::Waited).unit, "ms");
         assert_eq!(Figure::of(Counted::Room).name('_'), "xmip_room_bytes");
+        assert_eq!(grouped(1_234_567), "1,234,567");
+        assert_eq!(grouped(12), "12");
     }
 
     #[test]
