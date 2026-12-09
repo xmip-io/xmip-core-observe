@@ -212,6 +212,15 @@ a time is the longest and room the least (`Counted::rollup`, which
 `Snapshot::measure` reads by). A time is written for a person once,
 `pressure::said`, which advice uses too.
 
+Three kinds after them are no pressure (ADR-0072, amendment 2026-12-09):
+`latency_us`, the median from a document's drop to its arrival over a Send
+Port's latest sends, published at the Port and drawn on the link a node
+delivers to a Party over (`TopologyLink::latency_ms`); and `stored_bytes`
+and `growth_bytes_per_hour`, what the node's own Xmip Storage keeps in its
+files and how fast it grew since the node started, at `<node>/storage`. A
+figure's value is written for a person once, `grouped` — `1,234` — which
+every surface and the Reports read from a publication call.
+
 The mood is `pressure::sustained`'s (clause 2): Fine while nothing waits
 for room, Working while work waits and the resource keeps up, whatever
 its queue holds; Stressed where, across the window, what waits never

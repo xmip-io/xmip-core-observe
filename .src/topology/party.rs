@@ -24,13 +24,13 @@
 //! amendment 2026-11-13). Drawn here once for both.
 
 mod boxed;
+mod measured;
 mod over;
 
 use node::Stage;
 
 use super::draw::{mood, node_id, worst};
 use super::{Relation, link_id};
-use crate::counted::Counted;
 use crate::snapshot::{HealthRecord, Snapshot};
 use crate::topology::{NodeKind, Origin, Pattern, Topology, TopologyLink, TopologyNode};
 
@@ -155,6 +155,10 @@ pub fn draw(
     }
 }
 
+/// Each endpoint with a name said of it: a Location with the transport it
+/// is reached over, or a Send Port with the Party it delivers to.
+pub type EndpointNames = [(String, String)];
+
 /// Add the Parties outside the nodes of `names`, each Location reached over
 /// the transport `transports` names it with. Each Party a Send Port names
 /// as the one it delivers to — `delivered`, each endpoint a send stage
@@ -170,7 +174,7 @@ pub fn facing(
     snapshot: &Snapshot,
     root: &str,
     names: &[&str],
-    (transports, delivered): (&[(String, String)], &[(String, String)]),
+    (transports, delivered): (&EndpointNames, &EndpointNames),
     topology: &mut Topology,
 ) {
     let mut named: Vec<(&str, Vec<String>)> = Vec::new();
@@ -285,24 +289,6 @@ impl Drawing<'_> {
         })
     }
 
-    /// What the stage at `scope` counted over the Party's endpoints: the
-    /// whole stage's count where it is reached over every one.
-    fn volume(&self, scope: &str, stage: Stage, facing: &Facing) -> u64 {
-        let measured = |at: &str| {
-            self.snapshot
-                .measure(at, Counted::at(stage))
-                .map_or(0, |count| count.value)
-        };
-        if self.over.is_none() && facing.whole {
-            return measured(scope);
-        }
-        facing
-            .endpoints
-            .iter()
-            .map(|endpoint| measured(&format!("{scope}/{endpoint}")))
-            .sum()
-    }
-
     /// The link between the Party and the node `name`'s stage that faces
     /// it, where that stage is drawn and holds the Party's endpoints or
     /// none yet.
@@ -315,6 +301,7 @@ impl Drawing<'_> {
         let facing = self.facing(topology, &stage_id)?;
         let scope = format!("{}/node/{name}/{}", self.root, stage.name());
         let volume = self.volume(&scope, stage, &facing);
+        let latency_ms = self.latency_ms(&scope, &facing);
         let (health, said) = mood(facing.worst.as_ref().map(|(_, record)| record));
         let party = &self.party;
         let (from, to, ends) = match self.side {
@@ -346,7 +333,7 @@ impl Drawing<'_> {
             state: health,
             volume,
             rate: 0.0,
-            latency_ms: 0.0,
+            latency_ms,
             progress: 0.0,
             attempts: 0,
             evidence: facing.worst.as_ref().map_or_else(
