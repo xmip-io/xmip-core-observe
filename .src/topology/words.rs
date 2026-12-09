@@ -83,7 +83,7 @@ pub enum NodeKind {
     Port,
     Protocol,
     Location,
-    /// An Xmip cluster: the root its nodes hang under.
+    /// A Xmip cluster: the root its nodes hang under.
     Cluster,
     /// One Xmip node of a cluster.
     Node,

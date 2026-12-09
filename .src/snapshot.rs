@@ -5,7 +5,7 @@
 //! across it asks the hot path. This is the published thing. Receive, Process
 //! and Send write into it asynchronously; a surface reads whatever is here.
 //!
-//! Scope is an Xmip URI path over the execution tree, clause 4, and
+//! Scope is a Xmip URI path over the execution tree, clause 4, and
 //! [`Scope::contains`] is the prefix rule: health up the tree is the worst
 //! beneath, and a count up the tree is the sum beneath. A reader asking of
 //! many scopes at once searches them in [`Beneath`].
