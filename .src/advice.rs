@@ -14,7 +14,7 @@ use std::time::Duration;
 /// it was read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Advice {
-    /// The Location, Port or step it concerns, as an Xmip scope's text.
+    /// The Location, Port or step it concerns, as a Xmip scope's text.
     pub scope: String,
     /// What it says, in a sentence a person reads.
     pub said: String,

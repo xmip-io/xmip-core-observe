@@ -180,7 +180,7 @@ every surface that asks a door and for the node that takes the act.
 
 ## Scopes, the clock and the surfaces
 
-A scope is an Xmip uniform resource identifier (URI), and the tree is its path (ADR-0027 clauses 3 and 4):
+A scope is a Xmip uniform resource identifier (URI), and the tree is its path (ADR-0027 clauses 3 and 4):
 the snapshot and the activity log answer at and beneath a scope by
 `xmip-core-node`'s one rule, `node::Scope::contains`.
 
