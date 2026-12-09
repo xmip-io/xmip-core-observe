@@ -171,8 +171,7 @@ impl Shape {
     /// where it begins (`Stage::begins`; ADR-0027, amendment 2026-12-09).
     fn measured(&self, place: usize) -> Vec<String> {
         let (_, kind, scope) = &self.things[place];
-        let stage = Scope::new(scope).stage();
-        match (kind, stage, scope.rsplit_once('/')) {
+        match (kind, Scope::new(scope).stage(), scope.rsplit_once('/')) {
             (NodeKind::Cluster, _, _) => vec![draw::node_rollup(scope)],
             (NodeKind::Stage, Some(stage), Some((node, _))) => stage.begins(node),
             _ => vec![scope.clone()],
