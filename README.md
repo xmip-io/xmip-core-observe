@@ -154,14 +154,30 @@ and Work Process (`Snapshot::record_work_process_instances`), as
 `[[work_process_instances]]`. A snapshot
 is read and never acted on: an operator's act on any of them is asked at a
 node's door and reaches its node through Xmip Storage (ADR-0014, amendment
-2026-11-13). `Order` is one act asked of one node, `Act` names pause, resume,
-remove, replay, retry and dismiss once, and `Noun` says which acts each takes — an
-Event subscription pause, resume and remove, a Subscription pause and resume
-only, since it is added and removed in the TOML configuration, a Message in
-the Dead Message Queue (`dead-message`) replay only, and a Message that
-failed (`message`, by its Journey's identifier) retry and dismiss (`runtime-model.md`
-section 13), at a Send Port or a Work Process alike
-(ADR-0066, amendment 2026-11-25).
+2026-11-13). `Order` is one action asked of one node on one object, with the
+state its asker found the object in, and `Act` names pause, resume, remove,
+replay and dismiss once.
+
+**An action belongs to the type of an object** (`action`; ADR-0052,
+amendment 2026-12-09). An `ObjectType` declares its `Action`s once, as
+static data, and a type of object implements `Actionable`, the trait named
+for what it gives: that an object of the type can be acted on. A Report or
+a view only finds objects. An action is named by `ActionId`, its type's
+number and its own in one `u32`, never by a name, and its kind is closed,
+`ActionKind`: an act, taken at the node that owns the object; a configure, a
+change to `cluster.xmip`; an outside, done by whoever owns it, whatever
+changes what a machine trusts among them; or not yet available. The types:
+a Message, Replay where it has no Journey (a Dead Message is a Message with
+no Journey); a Journey, Resume and Dismiss where it failed (`runtime-model.md`
+section 13), at a Send Port or a Work Process alike (ADR-0066, amendment
+2026-11-25); a Subscription, Pause and Resume only, since it is added and
+removed in the TOML configuration; an Event subscription, Pause, Resume and
+Remove; a Send Port and a Receive Location, Pause and Resume, not yet
+available; a setting, Configure; an Identity, Export and Erase, not yet
+available; a Firewall crossing, Open and Close, outside. A Stream has no
+action, and an Instance none of its own. `action::preview` says before a
+confirmation, per object, whether the action applies and why not, the
+words every surface greys an action in.
 
 ## Scopes, the clock and the surfaces
 

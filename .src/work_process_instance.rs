@@ -10,8 +10,8 @@
 //! holds, until its earliest deadline — failed, with its code and why and
 //! the Journey whose turn failed it, or completed; its own values; and its
 //! history of Messages. Beside them, the Messages that failed in its queue,
-//! each by its Journey: what an operator's Retry and Dismiss name (noun
-//! `message`, as at a Send Port).
+//! each by its Journey, which the Journey's actions, Resume and Dismiss, act
+//! on (type `journey`, as at a Send Port).
 //!
 //! **A window, newest first.** A node publishes the newest Instances it
 //! knows of each Work Process it runs — read from the Ledger as it starts,
@@ -94,7 +94,7 @@ pub struct InstanceHandled {
     #[serde(default)]
     pub at_unix_nanos: i64,
     /// `started`, `arrived`, `due`, `made`, `published`, `failed`,
-    /// `retried` or `dismissed`.
+    /// `resumed` or `dismissed`.
     #[serde(default)]
     pub what: String,
     /// The Message, by its identifier.

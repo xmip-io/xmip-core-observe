@@ -11,6 +11,7 @@
 //! names the moods — `Fine`, `Working`, `Stressed`, `Exhausted`, `Done` — with
 //! `Holding` the rollup only a parent shows (ADR-0041).
 
+pub mod action;
 pub mod activity;
 pub mod advice;
 pub mod capability;
@@ -36,6 +37,7 @@ pub mod topology;
 pub mod unheard;
 pub mod work_process_instance;
 
+pub use action::{Action, ActionId, ActionKind, Actionable, ObjectType};
 pub use activity::{Activity, DEFAULT_ITEM_CAPACITY, Item, ItemKind};
 pub use counted::{Counted, Rollup};
 pub use curve::Curve;
@@ -46,7 +48,7 @@ pub use figure::{FIGURES, Figure, Kind, Point, Points, Reading};
 pub use health::{Health, Standing};
 pub use history::{DEFAULT_SERIES_CAPACITY, History};
 pub use naming::Naming;
-pub use order::{Act, Noun, Order};
+pub use order::{Act, Order};
 pub use pause_state::PauseState;
 pub use pressure::sustained::{Mood, Sustained};
 pub use pressure::{Limits, Pressure, Unit};

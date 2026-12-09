@@ -3,18 +3,18 @@
 //! 16).
 //!
 //! A Message whose every Send Location failed its tries is written Failed
-//! on its Journey and waits in its Send Port's queue for an operator's Retry or Dismiss.
+//! on its Journey and waits in its Send Port's queue for an operator's Resume or Dismiss.
 //! The node publishes, for each Port it sends, how many wait and the oldest
 //! of them with why, so a surface reading a snapshot lists them at the
 //! Port's scope without touching a node, and leaves an act on one as an
-//! order ([`crate::Noun::Message`]). The rest are read from Xmip Storage a
+//! order on its Journey ([`crate::action::JOURNEY`]). The rest are read from Xmip Storage a
 //! page at a time, through the runtime's library.
 //!
 //! **Now, and what was.** `count`, `messages` and `blocked` are the Port's
 //! queue as it stands — a record is published for every Port the node
 //! sends, `count` zero where none waits, so a surface says *none now* from
 //! it and never guesses. `last_failure` is history: the last Message that
-//! failed there since the node started, kept after it was retried or
+//! failed there since the node started, kept after it was resumed or
 //! dismissed. Until 2026-10-06 the last failure was only words in the
 //! Port's evidence, and a surface read it as one failing now.
 
@@ -41,7 +41,7 @@ pub struct FailedMessages {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub messages: Vec<FailedMessage>,
     /// The last Message that failed at the Port since the node started, and
-    /// why: history, which may since have been retried or dismissed.
+    /// why: history, which may since have been resumed or dismissed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_failure: Option<LastFailure>,
 }
@@ -60,7 +60,7 @@ pub struct LastFailure {
 /// One Message that failed, waiting for an operator.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FailedMessage {
-    /// Its Journey, by its identifier: what Retry and Dismiss name.
+    /// Its Journey, by its identifier: what Resume and Dismiss name.
     #[serde(default)]
     pub journey: String,
     /// Its place in its Send Port's queue: oldest lowest.
