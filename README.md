@@ -147,9 +147,10 @@ which is history (`FailedMessages`: node, Send Port, `count`, `blocked`, each
 every Work Process a node runs, its newest Instances — each running,
 waiting, failed, dismissed or completed, what it waits for and until when,
 its Correlation keys, its code, why and the Journey that failed it, its own
-values and its history of Messages — and the Messages that failed in its
-queue (`WorkProcessInstances`, `WorkProcessInstance`, `InstanceHandled`;
-`runtime-model.md` section 22; ADR-0066, amendment 2026-11-25), kept by node
+values, when it started and stopped, and its history of Messages — and
+the Messages that failed in its queue (`WorkProcessInstances`,
+`WorkProcessInstance`, `InstanceHandled`; `runtime-model.md` section 22;
+ADR-0066, amendments 2026-11-25 and 2026-12-08), kept by node
 and Work Process (`Snapshot::record_work_process_instances`), as
 `[[work_process_instances]]`. A snapshot
 is read and never acted on: an operator's act on any of them is asked at a
@@ -231,12 +232,12 @@ minute) and `exhausted_share` (ninety), whose defaults and reasons are
 concerns, a sentence a person reads, and the figures it was read from.
 Nothing advised is refused. Nothing calls it yet: no node publishes
 advice and no surface shows it. `advice::step_cost` says what a
-step costs per Message and what would do the same work for less, and
-`advice::backlog::sequence_backlog` says how many Streams wait behind a Receive Location
-that carries one at a time and that a Correlation would spread them
-(ADR-0024 and ADR-0066, amendments 2026-10-22). ADR-0076 clause 4 moves
-both to `xmip-core-diagnose`, beside the capacity advice; decided, not
-built.
+step costs per Message and what would do the same work for less. Advice
+on a Receive Location that carries one Stream at a time, how many wait
+behind it and that a Correlation would spread them (ADR-0024 and
+ADR-0066, amendments 2026-10-22), is decided, not built. ADR-0076 clause
+4 moves both to `xmip-core-diagnose`, beside the capacity advice; decided,
+not built.
 
 ## What an operator's own monitoring reads
 

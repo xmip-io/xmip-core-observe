@@ -86,6 +86,15 @@ pub struct WorkProcessInstance {
     /// When Xmip Storage last wrote it.
     #[serde(default)]
     pub updated_unix_nanos: i64,
+    /// When it started: the time of the Message that started it, what every
+    /// surface lists it by, newest first (ADR-0066, amendment 2026-12-08).
+    #[serde(default)]
+    pub started_unix_nanos: i64,
+    /// When it stopped running, where it no longer runs — completed, failed
+    /// or dismissed: the time of the last Message it handled. None while it
+    /// runs or waits, its duration counted to now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped_unix_nanos: Option<i64>,
 }
 
 /// One entry of an Instance's history.
@@ -126,6 +135,8 @@ mod tests {
             }],
             turns,
             updated_unix_nanos: updated,
+            started_unix_nanos: 1,
+            stopped_unix_nanos: Some(updated),
             ..WorkProcessInstance::default()
         }
     }
