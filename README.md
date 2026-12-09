@@ -160,14 +160,18 @@ and Work Process (`Snapshot::record_work_process_instances`), as
 `[[work_process_instances]]`. A snapshot
 is read and never acted on: an operator's act on any of them is asked at a
 node's door and reaches its node through Xmip Storage (ADR-0014, amendment
-2026-11-13). `Order` is one act asked of one node, `Act` names pause, resume,
-remove, replay, retry and dismiss once, and `Noun` says which acts each takes — an
-Event subscription pause, resume and remove, a Subscription pause and resume
-only, since it is added and removed in the TOML configuration, a Message in
-the Dead Message Queue (`dead-message`) replay only, and a Message that
-failed (`message`, by its Journey's identifier) retry and dismiss (`runtime-model.md`
-section 13), at a Send Port or a Work Process alike
-(ADR-0066, amendment 2026-11-25).
+2026-11-13).
+
+**An action belongs to the type of an object** (ADR-0052, amendment
+2026-12-09), and the type implements the trait that declares its actions,
+`Actionable`. The trait, the types and their actions, their kinds and
+typed identifiers, the preview, `Order` and `Act` are `xmip-core-action`'s,
+a repository of their own since 2026-12-09: acting is no observation. What
+a node publishes implements the trait here, where it is declared
+(`actionable`): a Message in a Dead Message Queue, Replay where it has no
+Journey; a failed Message by its Journey, Resume and Dismiss; a
+Subscription, Pause and Resume; an Event subscription, Pause, Resume and
+Remove.
 
 ## Scopes, the clock and the surfaces
 
