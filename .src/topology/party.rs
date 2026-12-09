@@ -15,7 +15,7 @@
 //! ([`facing`]). Where its publication cannot say which Party an endpoint
 //! faces — every Receive Location's, since a Location names its Party only
 //! by narrowing its authentication (ADR-0018, amendment 2026-09-30; open
-//! problems 33 and 454), and a Port naming none — one Party is drawn per
+//! problems 33 and 458), and a Port naming none — one Party is drawn per
 //! node facing outside, on each side, over those endpoints: [`TX_PARTY`]
 //! 1, 2, …, each sending into one node serving receive, and [`RX_PARTY`]
 //! 1, 2, …, each delivered to by one node serving send, numbered per side

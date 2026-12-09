@@ -14,7 +14,7 @@
 //! traffic — is left out, never guessed. A Party is said as it is drawn:
 //! by its name where a Send Port names it, `TX-Party 1` or `RX-Party 2`
 //! facing one node where nothing names it (`party::facing`; open problems
-//! 33 and 454).
+//! 33 and 458).
 //!
 //! A Receive Location's, a Subscription's and a Send Port's scope, and what
 //! is beneath one, give that path; a node's gives the Parties and nodes
