@@ -42,7 +42,13 @@ impl Drawing<'_> {
                 .map(|count| count.value)
         };
         let longest = match self.over {
-            None => self.side.stage().begins(node).iter().filter_map(measured).max(),
+            None => self
+                .side
+                .stage()
+                .begins(node)
+                .iter()
+                .filter_map(measured)
+                .max(),
             Some(_) => facing.scopes.iter().filter_map(measured).max(),
         };
         longest.map_or(0.0, |micros| {

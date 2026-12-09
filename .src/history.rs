@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn a_series_accumulates_over_ticks_oldest_first() {
         let mut history = History::default();
-        let (node, a) = (node(), at("receive/a"));
+        let (node, a) = (node(), at("ReceiveLocation/a"));
 
         for tick in 0..3 {
             let mut snapshot = Snapshot::new();
@@ -166,7 +166,7 @@ mod tests {
     #[test]
     fn the_series_is_bounded_and_drops_the_oldest() {
         let mut history = History::with_capacity(2);
-        let a = at("receive/a");
+        let a = at("ReceiveLocation/a");
 
         for tick in 0..5 {
             let mut snapshot = Snapshot::new();
@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn a_range_query_returns_only_points_at_or_after_the_bound() {
         let mut history = History::default();
-        let b = at("send/b");
+        let b = at("SendPort/b");
 
         for tick in 0..5 {
             let mut snapshot = Snapshot::new();

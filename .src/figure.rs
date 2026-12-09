@@ -326,14 +326,14 @@ mod tests {
     fn snapshot() -> Snapshot {
         let mut snapshot = Snapshot::new();
         snapshot.record_health(HealthRecord {
-            scope: at("receive/a"),
+            scope: at("ReceiveLocation/a"),
             health: Health::Stressed,
             severity: 40,
             evidence: String::new(),
             observed_unix_nanos: 9,
         });
         snapshot.record_count(Count {
-            scope: at("receive/a"),
+            scope: at("ReceiveLocation/a"),
             counted: Counted::Bytes,
             value: 512,
             window_start_unix_nanos: 1,
@@ -407,8 +407,9 @@ mod tests {
     #[test]
     fn every_scope_is_read_once_and_every_point_knows_its_own() {
         let mut snapshot = snapshot();
-        // A scope counted and never given a mood, and one before it in order.
-        for scope in [at("send/b"), at("process/p")] {
+        // A scope counted and never given a mood, and one before it in order:
+        // the scope where the Receive stage begins.
+        for scope in [at("SendPort/b"), at("ReceiveLocation")] {
             snapshot.record_count(Count {
                 scope,
                 counted: Counted::Failed,
@@ -421,7 +422,11 @@ mod tests {
         let reading = Reading::of(&snapshot);
         assert_eq!(
             reading.scopes(),
-            [at("process/p"), at("receive/a"), at("send/b")]
+            [
+                at("ReceiveLocation"),
+                at("ReceiveLocation/a"),
+                at("SendPort/b")
+            ]
         );
         for figure in &FIGURES {
             for point in reading.points(figure) {
