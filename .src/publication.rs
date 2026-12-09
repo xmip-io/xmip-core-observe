@@ -5,7 +5,7 @@
 //! between them is a file. Its shape — `source`, `node`,
 //! `[[records]]`, `[[counts]]`, `[[subscriptions]]`, `[[event_subscriptions]]`,
 //! `[[unheard]]`, `[[dead_messages]]`, `[[failed_messages]]`,
-//! `[[work_process_instances]]`, how its cluster is named, `[cluster]`, and
+//! `[[work_process_instances]]`, `[[crossings]]`, how its cluster is named, `[cluster]`, and
 //! a roll's `[run]` and `[topology]` — was written by the
 //! System Tests and parsed again by `Xmip.Surface`'s `SnapshotOperator` until
 //! 2026-09-24 (open problem 25). It has one home now: a publisher — the
@@ -28,12 +28,13 @@
 //! knows; a topology word falls back as [`crate::topology`] says. A file that
 //! is not this shape at all is refused whole.
 
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::counted::Counted;
+use crate::crossing::Crossing;
 use crate::dead_message::DeadMessage;
 use crate::event_subscription::{EventSubscription, EventSubscriptionDocument};
 use crate::failed_message::FailedMessages;
@@ -72,6 +73,8 @@ pub struct Publication {
     /// The Instances of each Work Process the nodes beneath `node` run: the
     /// newest of each, and the Messages that failed in its queue.
     pub work_process_instances: Vec<WorkProcessInstances>,
+    /// The crossings the nodes beneath `node` attempted across the firewall.
+    pub crossings: Vec<Crossing>,
     /// How its cluster is named for a person, when the publisher says.
     pub naming: Option<Naming>,
     /// What the run was started with, when the publisher says.
@@ -100,6 +103,7 @@ impl Publication {
             dead_messages: snapshot.dead_messages().cloned().collect(),
             failed_messages: snapshot.failed_messages().cloned().collect(),
             work_process_instances: snapshot.work_process_instances().cloned().collect(),
+            crossings: snapshot.crossings().cloned().collect(),
             naming: None,
             run: None,
             topology: None,
@@ -163,6 +167,7 @@ impl Publication {
             dead_messages: self.dead_messages.clone(),
             failed_messages: self.failed_messages.clone(),
             work_process_instances: self.work_process_instances.clone(),
+            crossings: self.crossings.clone(),
             cluster: self.naming.clone(),
             run: self.run.clone(),
             topology: self.topology.clone(),
@@ -249,6 +254,7 @@ impl Publication {
             dead_messages: document.dead_messages,
             failed_messages: document.failed_messages,
             work_process_instances: document.work_process_instances,
+            crossings: document.crossings,
             naming: document.cluster.filter(Naming::said),
             run: document.run,
             topology,
@@ -284,38 +290,15 @@ impl Publication {
         for instances in &self.work_process_instances {
             snapshot.record_work_process_instances(instances.clone());
         }
+        for crossing in &self.crossings {
+            snapshot.record_crossing(crossing.clone());
+        }
         snapshot
     }
 }
 
-/// Write `contents` to `path` atomically: a sibling temporary file of this
-/// process's own, flushed to the device, then a rename over the target. A
-/// reader either sees the previous file or this one, never a torn write —
-/// and never an empty one: the rename is journaled and the data is not, so
-/// a hard stop between the write and the flush left a snapshot, a history
-/// and an activity file of the right length and nothing but zeros in them,
-/// and the prompt said unavailable for two days (2026-09-16). Every file a
-/// surface reads a publisher's state from is written this way — the
-/// publication, and the System Tests' history and activity beside it.
-///
-/// # Errors
-///
-/// Where the parent could not be created, or the file could not be written,
-/// flushed or renamed.
-pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-
-    // Its own temporary file: two processes publishing to one path must not
-    // write into each other's half-finished file.
-    let temp = path.with_extension(format!("xmip.writing-{}", std::process::id()));
-    let mut file = std::fs::File::create(&temp)?;
-    file.write_all(contents.as_bytes())?;
-    xcore::spent::on_sync(|| file.sync_all())?;
-    drop(file);
-    std::fs::rename(&temp, path)
-}
+mod atomic;
+pub use atomic::write_atomic;
 
 pub(crate) mod mood;
 
@@ -342,6 +325,8 @@ struct Document {
     failed_messages: Vec<FailedMessages>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     work_process_instances: Vec<WorkProcessInstances>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    crossings: Vec<Crossing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cluster: Option<Naming>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -15,6 +15,7 @@ pub mod activity;
 pub mod advice;
 pub mod capability;
 pub mod counted;
+pub mod crossing;
 pub mod curve;
 pub mod dead_message;
 pub mod event_subscription;
@@ -38,6 +39,7 @@ pub mod work_process_instance;
 
 pub use activity::{Activity, DEFAULT_ITEM_CAPACITY, Item, ItemKind};
 pub use counted::{Counted, Rollup};
+pub use crossing::Crossing;
 pub use curve::Curve;
 pub use dead_message::DeadMessage;
 pub use event_subscription::EventSubscription;
