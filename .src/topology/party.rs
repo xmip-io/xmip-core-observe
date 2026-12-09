@@ -9,21 +9,26 @@
 //! configuration names them ([`Party`], [`draw`]) — the System Tests'
 //! `[[parties]]`, each on its share of the transports (ADR-0028, amendment
 //! 2026-10-13) — each is drawn once for every side it is on, linked to each
-//! stage it faces. Where its publication cannot say which Parties a
-//! Location's `accept.party` takes (ADR-0018, amendment 2026-09-30; open
-//! problem 33) — a running node, a node a roll reads — one Party is drawn
-//! per node facing outside, on each side ([`facing`]): [`TX_PARTY`] 1, 2, …,
-//! each sending into one node serving receive, and [`RX_PARTY`] 1, 2, …,
-//! each delivered to by one node serving send, numbered per
-//! side in the order the nodes stand on the map (`layout::place_order`),
-//! never by a name (the owner, 2026-11-12; the labels his, 2026-11-13;
-//! ADR-0052, amendment 2026-11-13). Drawn here once for both.
+//! stage it faces. A running node, and a node a roll reads, draws by its
+//! name each Party a Send Port names as the one it delivers to (`party`;
+//! ADR-0052, amendment 2026-12-09), over the Ports it is delivered to over
+//! ([`facing`]). Where its publication cannot say which Party an endpoint
+//! faces — every Receive Location's, since a Location names its Party only
+//! by narrowing its authentication (ADR-0018, amendment 2026-09-30; open
+//! problems 33 and 458), and a Port naming none — one Party is drawn per
+//! node facing outside, on each side, over those endpoints: [`TX_PARTY`]
+//! 1, 2, …, each sending into one node serving receive, and [`RX_PARTY`]
+//! 1, 2, …, each delivered to by one node serving send, numbered per side
+//! in the order the nodes stand on the map (`layout::place_order`), never
+//! by a name (the owner, 2026-11-12; the labels his, 2026-11-13; ADR-0052,
+//! amendment 2026-11-13). Drawn here once for both.
 
+mod boxed;
 mod over;
 
 use node::Stage;
 
-use super::draw::{CLUSTER, drawn, mood, node_id, worst};
+use super::draw::{mood, node_id, worst};
 use super::{Relation, link_id};
 use crate::counted::Counted;
 use crate::snapshot::{HealthRecord, Snapshot};
@@ -82,6 +87,10 @@ impl Side {
     }
 }
 
+/// Each endpoint by its name beside the word it names: a Location's
+/// transport, a Send Port's Party.
+type Paired<'a> = &'a [(String, String)];
+
 /// What is drawn: the snapshot, the cluster's root scope, the Party — its
 /// id and what it is called — and the side.
 struct Drawing<'a> {
@@ -95,9 +104,14 @@ struct Drawing<'a> {
     side: Side,
     /// The endpoints it is reached over on this side; `None`, every one.
     over: Option<&'a [String]>,
-    /// Each Location by its name, and the transport its address chose:
-    /// empty where the endpoints are transports themselves.
-    transports: &'a [(String, String)],
+    /// The endpoints a named Party is reached over, which this one is not.
+    except: &'a [String],
+    /// Whether the endpoints are a running node's Locations, each reached
+    /// over the transport `transports` names it with, rather than the
+    /// transports themselves.
+    locations: bool,
+    /// Each Location by its name, and the transport its address chose.
+    transports: Paired<'a>,
 }
 
 /// The Party's endpoints beneath one stage, by label, and the scope each is
@@ -106,6 +120,8 @@ struct Facing {
     endpoints: Vec<String>,
     scopes: Vec<String>,
     worst: Option<(String, HealthRecord)>,
+    /// Whether they are every endpoint the stage holds.
+    whole: bool,
 }
 
 /// Add each of `parties` on each side any named node's stage faces it,
@@ -135,6 +151,8 @@ pub fn draw(
                 party: party.name.to_string(),
                 side,
                 over,
+                except: &[],
+                locations: false,
                 transports: &[],
             };
             drawing.side(topology, names);
@@ -142,20 +160,53 @@ pub fn draw(
     }
 }
 
-/// Add one Party per node of `names` facing outside, on each side its stage
-/// faces it, over every endpoint, each Location reached over the transport
-/// `transports` names it with: [`TX_PARTY`] and [`RX_PARTY`], numbered per
-/// side in the order `names` gives, the order the nodes stand on the map.
-/// Its id names the node it faces, so a node's own drawing and the
-/// cluster's meet whatever number each gave it.
+/// Add the Parties outside the nodes of `names`, each Location reached over
+/// the transport `transports` names it with. Each Party a Send Port names
+/// as the one it delivers to — `delivered`, each endpoint a send stage
+/// draws and that Party's name in `[[parties]]` — is drawn by that name
+/// over those endpoints, once for every node delivering to it (open
+/// problem 33; ADR-0052, amendment 2026-12-09). Over every endpoint left,
+/// one Party per node facing outside on each side its stage faces it:
+/// [`TX_PARTY`] and [`RX_PARTY`], numbered per side in the order `names`
+/// gives, the order the nodes stand on the map. A numbered Party's id names
+/// the node it faces, so a node's own drawing and the cluster's meet
+/// whatever number each gave it.
 pub fn facing(
     snapshot: &Snapshot,
     root: &str,
     names: &[&str],
-    transports: &[(String, String)],
+    (transports, delivered): (Paired<'_>, Paired<'_>),
     topology: &mut Topology,
 ) {
+    let mut named: Vec<(&str, Vec<String>)> = Vec::new();
+    for (endpoint, party) in delivered {
+        match named.iter_mut().find(|(one, _)| one == party) {
+            Some((_, over)) => over.push(endpoint.clone()),
+            None => named.push((party.as_str(), vec![endpoint.clone()])),
+        }
+    }
+    let side = Side::Receiving;
+    for (party, over) in &named {
+        let drawing = Drawing {
+            snapshot,
+            root,
+            id: format!("party/{}/{party}", side.word()),
+            scope: format!("{root}/party/{party}"),
+            party: (*party).to_string(),
+            side,
+            over: Some(over),
+            except: &[],
+            locations: true,
+            transports,
+        };
+        drawing.side(topology, names);
+    }
+    let taken: Vec<String> = delivered
+        .iter()
+        .map(|(endpoint, _)| endpoint.clone())
+        .collect();
     for side in [Side::Sending, Side::Receiving] {
+        let except: &[String] = if side == Side::Receiving { &taken } else { &[] };
         let mut number = 1;
         for name in names {
             let id = format!("party/{}/{}", side.word(), node_id(name));
@@ -167,6 +218,8 @@ pub fn facing(
                 party: format!("{} {number}", side.numbered()),
                 side,
                 over: None,
+                except,
+                locations: true,
                 transports,
             };
             if drawing.side(topology, &[name]) {
@@ -191,7 +244,10 @@ impl Drawing<'_> {
         if links.is_empty() {
             return false;
         }
-        topology.nodes.push(self.party(&facing));
+        // A named Party is one box, however many drawings reach it.
+        if !topology.nodes.iter().any(|node| node.id == self.id) {
+            topology.nodes.push(self.party(&facing));
+        }
         topology.links.extend(links);
         true
     }
@@ -200,6 +256,7 @@ impl Drawing<'_> {
     fn reaches(&self, label: &str) -> bool {
         self.over
             .is_none_or(|over| over.iter().any(|one| one == label))
+            && !self.except.iter().any(|one| one == label)
     }
 
     /// The Party's endpoints the stage `stage_id` holds on the drawn
@@ -230,6 +287,7 @@ impl Drawing<'_> {
             endpoints: mine.iter().map(|endpoint| endpoint.label.clone()).collect(),
             scopes: mine.iter().map(|endpoint| endpoint.scope.clone()).collect(),
             worst,
+            whole: mine.len() == held.len(),
         })
     }
 
@@ -242,10 +300,10 @@ impl Drawing<'_> {
                 .measure(at, Counted::at(stage))
                 .map_or(0, |count| count.value)
         };
-        match self.over {
-            None => stage.begins(node).iter().map(measured).sum(),
-            Some(_) => facing.scopes.iter().map(measured).sum(),
+        if self.over.is_none() && facing.whole {
+            return stage.begins(node).iter().map(measured).sum();
         }
+        facing.scopes.iter().map(measured).sum()
     }
 
     /// The link between the Party and the node `name`'s stage that faces
@@ -302,57 +360,16 @@ impl Drawing<'_> {
                     format!("{ends} over {over}{at}; worst over {endpoint}: {said}")
                 },
             ),
+            // A running node's Locations, where the Party is reached over
+            // some of the stage's and not all, so a Port's from and to says
+            // its own Party (`from_to`).
+            over: if self.locations && !facing.whole {
+                facing.endpoints.clone()
+            } else {
+                Vec::new()
+            },
         };
         Some((facing, link))
-    }
-
-    /// The Party's box on this side: Fine or Holding over the worst leaf of
-    /// every stage it faces (ADR-0041), and what that leaf said.
-    fn party(&self, facing: &[(&str, Facing)]) -> TopologyNode {
-        let worse = facing
-            .iter()
-            .filter_map(|(name, facing)| {
-                facing
-                    .worst
-                    .as_ref()
-                    .map(|(endpoint, record)| (*name, endpoint, record))
-            })
-            .min_by(|(_, _, a), (_, _, b)| a.standing().cmp(&b.standing()));
-        let scope = self.scope.clone();
-        let (state, said) = drawn(worse.map(|(_, _, record)| record), &scope);
-        let names: Vec<&str> = facing.iter().map(|(name, _)| *name).collect();
-        let verb = match self.side {
-            Side::Sending => "sends into",
-            Side::Receiving => "is delivered to by",
-        };
-        let evidence = worse.map_or_else(
-            || format!("{verb} {}; no transport reported yet", names.join(", ")),
-            |(name, endpoint, _)| {
-                format!(
-                    "{verb} {}; worst at {name} over {endpoint}: {said}",
-                    names.join(", ")
-                )
-            },
-        );
-        TopologyNode {
-            id: self.id.clone(),
-            parent: CLUSTER.to_string(),
-            label: self.party.clone(),
-            kind: NodeKind::Party,
-            scope,
-            state,
-            origin: if worse.is_some() {
-                Origin::Both
-            } else {
-                Origin::Configured
-            },
-            load: 0.0,
-            activity: 0.0,
-            evidence,
-            roles: String::new(),
-            place: None,
-            standing: None,
-        }
     }
 }
 

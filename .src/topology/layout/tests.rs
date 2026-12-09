@@ -74,7 +74,7 @@ fn drawn(of: &[Member], named: usize) -> Topology {
         .map(|member| member.node.as_str())
         .collect();
     if named == 0 {
-        party::facing(&snapshot, &root, &ordered, &[], &mut topology);
+        party::facing(&snapshot, &root, &ordered, (&[], &[]), &mut topology);
     } else {
         let names: Vec<String> = (1..=named).map(|at| format!("party-{at}")).collect();
         let parties: Vec<Party<'_>> = names
@@ -296,6 +296,7 @@ fn traffic_never_moves_a_node() {
         progress: 0.0,
         attempts: 0,
         evidence: "not configured".to_string(),
+        over: Vec::new(),
     });
     assert_eq!(layout(&quiet, CLUSTER, &[]), layout(&busy, CLUSTER, &[]));
 }

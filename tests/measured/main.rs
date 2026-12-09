@@ -68,6 +68,7 @@ fn link(id: String, from: String, to: String) -> TopologyLink {
         progress: 0.0,
         attempts: 0,
         evidence: String::new(),
+        over: Vec::new(),
     }
 }
 

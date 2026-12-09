@@ -205,6 +205,7 @@ impl<'a> Relating<'a> {
             progress: 0.0,
             attempts: 0,
             evidence,
+            over: Vec::new(),
         }
     }
 

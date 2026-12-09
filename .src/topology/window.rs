@@ -465,7 +465,7 @@ mod tests {
             nodes: members(&snapshot, &root(), &[Member::new(names[0], &[], None)]),
             links: Vec::new(),
         };
-        party::facing(&snapshot, &root(), &names, &[], &mut topology);
+        party::facing(&snapshot, &root(), &names, (&[], &[]), &mut topology);
         (topology, snapshot)
     }
 
@@ -620,6 +620,7 @@ mod tests {
             progress: 0.0,
             attempts: 0,
             evidence: String::new(),
+            over: Vec::new(),
         }
     }
 

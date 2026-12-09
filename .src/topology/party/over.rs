@@ -12,7 +12,7 @@ use super::{Drawing, Facing};
 /// named in the link's evidence (ADR-0018, amendment 2026-11-11).
 impl Drawing<'_> {
     pub(super) fn over_what(&self, facing: &Facing) -> String {
-        let words: BTreeSet<&str> = if self.over.is_some() {
+        let words: BTreeSet<&str> = if !self.locations {
             facing.endpoints.iter().map(String::as_str).collect()
         } else {
             facing
@@ -36,7 +36,7 @@ impl Drawing<'_> {
     /// The Locations a link runs over, where the endpoints are a running
     /// node's Locations: what its evidence names, never its protocol.
     pub(super) fn at_what(&self, facing: &Facing) -> String {
-        if self.over.is_some() || facing.endpoints.is_empty() {
+        if !self.locations || facing.endpoints.is_empty() {
             return String::new();
         }
         format!(", at {}", facing.endpoints.join(", "))
