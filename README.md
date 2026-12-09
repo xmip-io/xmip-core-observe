@@ -66,15 +66,21 @@ within a millisecond (ADR-0052, amendment 2026-11-14).
 
 Where the work at
 a scope came from and went is said here once too, `topology::from_to`, for
-every surface (`xmip_publication_from_to_v1`). The topology is drawn
+every surface (`xmip_publication_from_to_v1`), and only where a scope
+carries traffic: a node's over the lines that carry Messages, what is
+beneath a Receive Location, a Subscription or a Send Port that one's, and
+nothing else beneath a node (`FromTo::beneath`; ADR-0052, amendment
+2026-12-09). The topology is drawn
 here too, once for every publisher (ADR-0052, amendment 2026-09-30):
 `topology::draw` draws a cluster, its nodes — each saying the roles it
 declares and, a Storage node, its place in `[storage] nodes` — their
 declared or reported stages and an endpoint per segment beneath a stage,
 each Fine or Holding over its worst leaf and still until a window states
 what moved; `topology::party` adds the Parties on each side a stage
-faces — where a publication cannot say which Parties a Location takes, one
-facing each node on each side, labelled *TX-Party 1, 2, …* sending in and
+faces — each Party a Send Port names as the one it delivers to by its name,
+over the Ports delivered to it (ADR-0052, amendment 2026-12-09), and where
+a publication cannot say which Party an endpoint faces, one facing each
+node on each side over the rest, labelled *TX-Party 1, 2, …* sending in and
 *RX-Party 1, …* delivered to, numbered per side in the order the nodes
 stand — linked with what the stage counted. The System Tests' roll and a running node (the
 runtime's `Running::publication`, which `xmip-service` writes) both draw
@@ -166,7 +172,11 @@ a node publishes implements the trait here, where it is declared
 (`actionable`): a Message in a Dead Message Queue, Replay where it has no
 Journey; a failed Message by its Journey, Resume and Dismiss; a
 Subscription, Pause and Resume; an Event subscription, Pause, Resume and
-Remove.
+Remove. A node, a stage, a Receive Location, a Work Process and a Send
+Port are paused and resumed by their own types there, each at the door of
+the node that runs it (ADR-0014, amendment 2026-12-09); which of them a
+scope is, is read here once by its place beneath its node, `held`, for
+every surface that asks a door and for the node that takes the act.
 
 ## Scopes, the clock and the surfaces
 

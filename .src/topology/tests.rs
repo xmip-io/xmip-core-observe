@@ -35,6 +35,7 @@ fn linked(from: &str, to: &str, volume: u64) -> TopologyLink {
         progress: 0.0,
         attempts: 0,
         evidence: String::new(),
+        over: Vec::new(),
     }
 }
 

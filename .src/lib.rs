@@ -36,6 +36,7 @@ pub mod topology;
 pub mod unheard;
 pub mod work_process_instance;
 
+pub use actionable::held;
 pub use activity::{Activity, DEFAULT_ITEM_CAPACITY, Item, ItemKind};
 pub use counted::{Counted, Rollup};
 pub use curve::Curve;

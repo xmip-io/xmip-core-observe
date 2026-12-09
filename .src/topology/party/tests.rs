@@ -161,7 +161,7 @@ fn a_facing_party_faces_every_endpoint_and_the_whole_count() {
             &snapshot,
             &root(),
             &[node().as_str()],
-            transports,
+            (transports, &[]),
             &mut drawn,
         );
         drawn.links[0].clone()
@@ -194,7 +194,7 @@ fn one_location_facing_a_party_gives_its_transport_never_its_name() {
         &snapshot,
         &root(),
         &[node().as_str()],
-        &transports,
+        (&transports, &[]),
         &mut topology,
     );
     let link = &topology.links[0];
@@ -203,6 +203,92 @@ fn one_location_facing_a_party_gives_its_transport_never_its_name() {
         link.evidence.contains("at Sales orders from Party-A"),
         "{}",
         link.evidence
+    );
+}
+
+/// ADR-0052, amendment 2026-12-09: a Party a Send Port names is drawn by
+/// its name over that Port, and the numbered RX-Party only over the Ports
+/// no Party is named for; none where every Port names one.
+#[test]
+fn a_party_a_send_port_names_is_drawn_by_its_name_and_the_numbered_one_over_the_rest() {
+    let mut snapshot = Snapshot::new();
+    for leaf in ["receive/In", "send/Orders", "send/Invoices", "send/Stock"] {
+        health(&mut snapshot, leaf, Health::Fine);
+    }
+    count(&mut snapshot, "send/Orders", Counted::Messages, 2);
+    count(&mut snapshot, "send/Invoices", Counted::Messages, 3);
+    count(&mut snapshot, "send/Stock", Counted::Messages, 4);
+    let transports: Vec<(String, String)> = ["In", "Orders", "Invoices", "Stock"]
+        .map(|one| (one.to_string(), "file".to_string()))
+        .to_vec();
+    let to = |port: &str, party: &str| (port.to_string(), party.to_string());
+    let delivered = [to("Orders", "Party-A"), to("Invoices", "Party-A")];
+    let mut topology = drawing(&snapshot, &[node().as_str()]);
+    facing(
+        &snapshot,
+        &root(),
+        &[node().as_str()],
+        (&transports, &delivered),
+        &mut topology,
+    );
+
+    let party = topology
+        .nodes
+        .iter()
+        .find(|one| one.id == "party/receiving/Party-A")
+        .expect("the named Party");
+    assert_eq!(
+        (party.label.as_str(), party.scope.clone()),
+        ("Party-A", format!("{}/party/Party-A", root()))
+    );
+    let into = |id: &str| {
+        topology
+            .links
+            .iter()
+            .find(|link| link.to == id)
+            .unwrap_or_else(|| panic!("{id}: {:?}", topology.links))
+    };
+    let named = into("party/receiving/Party-A");
+    assert_eq!((named.protocol.as_str(), named.volume), ("file", 5));
+    assert!(
+        ["Orders", "Invoices"]
+            .iter()
+            .all(|port| named.evidence.contains(port))
+            && !named.evidence.contains("Stock"),
+        "{}",
+        named.evidence
+    );
+    let numbered = into(&format!("party/receiving/node/{}", node()));
+    assert_eq!((numbered.protocol.as_str(), numbered.volume), ("file", 4));
+    assert!(
+        numbered.evidence.contains("at Stock"),
+        "{}",
+        numbered.evidence
+    );
+    assert!(
+        topology
+            .nodes
+            .iter()
+            .any(|one| one.label == format!("{TX_PARTY} 1")),
+        "the sending side, which names none, keeps its numbered Party"
+    );
+
+    let every = [to("Stock", "Party-B")];
+    let mut whole = drawing(&snapshot, &[node().as_str()]);
+    let all: Vec<(String, String)> = delivered.iter().chain(&every).cloned().collect();
+    facing(
+        &snapshot,
+        &root(),
+        &[node().as_str()],
+        (&transports, &all),
+        &mut whole,
+    );
+    assert!(
+        !whole
+            .nodes
+            .iter()
+            .any(|one| one.label == format!("{RX_PARTY} 1")),
+        "no numbered Party where every Port names one"
     );
 }
 
@@ -229,7 +315,7 @@ fn each_node_facing_outside_has_a_party_of_its_own_numbered_in_the_order_given()
     // The order given is the map's, here the reverse of the names'.
     let order = [third.as_str(), second.as_str(), first.as_str()];
     let mut topology = drawing(&snapshot, &order);
-    facing(&snapshot, &root(), &order, &[], &mut topology);
+    facing(&snapshot, &root(), &order, (&[], &[]), &mut topology);
     let party = |side: &str, name: &str| {
         let id = format!("party/{side}/node/{name}");
         topology

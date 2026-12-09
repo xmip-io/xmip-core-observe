@@ -47,6 +47,7 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         progress: 0.0,
         attempts: 0,
         evidence: format!("{volume} measured"),
+        over: Vec::new(),
     };
     let mut topology = Topology {
         nodes: members_drawn(&snapshot, &root, &members),
