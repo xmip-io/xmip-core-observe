@@ -216,12 +216,12 @@ minute) and `exhausted_share` (ninety), whose defaults and reasons are
 concerns, a sentence a person reads, and the figures it was read from.
 Nothing advised is refused. Nothing calls it yet: no node publishes
 advice and no surface shows it. `advice::step_cost` says what a
-step costs per Message and what would do the same work for less, and
-`advice::backlog::sequence_backlog` says how many Streams wait behind a Receive Location
-that carries one at a time and that a Correlation would spread them
-(ADR-0024 and ADR-0066, amendments 2026-10-22). ADR-0076 clause 4 moves
-both to `xmip-core-diagnose`, beside the capacity advice; decided, not
-built.
+step costs per Message and what would do the same work for less. Advice
+on a Receive Location that carries one Stream at a time, how many wait
+behind it and that a Correlation would spread them (ADR-0024 and
+ADR-0066, amendments 2026-10-22), is decided, not built. ADR-0076 clause
+4 moves both to `xmip-core-diagnose`, beside the capacity advice; decided,
+not built.
 
 ## What an operator's own monitoring reads
 

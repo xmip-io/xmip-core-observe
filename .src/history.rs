@@ -90,15 +90,6 @@ impl History {
             .filter(|record| record.observed_unix_nanos >= since_unix_nanos)
             .collect()
     }
-
-    /// One scope's throughput of one kind at or after `since_unix_nanos`.
-    #[must_use]
-    pub fn count_since(&self, scope: &str, counted: Counted, since_unix_nanos: i64) -> Vec<Count> {
-        self.count_series(scope, counted)
-            .into_iter()
-            .filter(|count| count.observed_unix_nanos >= since_unix_nanos)
-            .collect()
-    }
 }
 
 impl Default for History {
