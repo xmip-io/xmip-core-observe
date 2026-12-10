@@ -66,15 +66,26 @@ within a millisecond (ADR-0052, amendment 2026-11-14).
 
 Where the work at
 a scope came from and went is said here once too, `topology::from_to`, for
-every surface (`xmip_publication_from_to_v1`). The topology is drawn
+every surface (`xmip_publication_from_to_v1`), and only where a scope
+carries traffic: a node's over the lines that carry Messages, what is
+beneath a Receive Location, a Subscription or a Send Port that one's, and
+nothing else beneath a node (`FromTo::beneath`; ADR-0052, amendment
+2026-12-09). The topology is drawn
 here too, once for every publisher (ADR-0052, amendment 2026-09-30):
 `topology::draw` draws a cluster, its nodes — each saying the roles it
 declares and, a Storage node, its place in `[storage] nodes` — their
-declared or reported stages and an endpoint per segment beneath a stage,
-each Fine or Holding over its worst leaf and still until a window states
-what moved; `topology::party` adds the Parties on each side a stage
-faces — where a publication cannot say which Parties a Location takes, one
-facing each node on each side, labelled *TX-Party 1, 2, …* sending in and
+declared or reported stages, each box where its stage begins first among
+the kinds it holds, `<node>/ReceivePort`, or `<node>/ReceiveLocation`
+where its Locations have no Port, and an endpoint at its own scope for
+each Receive Location, Subscription, and Send Port or Send Location of no
+Port (`draw::endpoint`; ADR-0027, amendment 2026-12-09), each Fine or
+Holding over its worst leaf and still until a window states what moved, a
+stage measured beneath every kind on it; `topology::party` adds the
+Parties on each side a stage
+faces — each Party a Send Port names as the one it delivers to by its name,
+over the Ports delivered to it (ADR-0052, amendment 2026-12-09), and where
+a publication cannot say which Party an endpoint faces, one facing each
+node on each side over the rest, labelled *TX-Party 1, 2, …* sending in and
 *RX-Party 1, …* delivered to, numbered per side in the order the nodes
 stand — linked with what the stage counted. The System Tests' roll and a running node (the
 runtime's `Running::publication`, which `xmip-service` writes) both draw
@@ -155,18 +166,26 @@ and Work Process (`Snapshot::record_work_process_instances`), as
 `[[work_process_instances]]`. A snapshot
 is read and never acted on: an operator's act on any of them is asked at a
 node's door and reaches its node through Xmip Storage (ADR-0014, amendment
-2026-11-13). `Order` is one act asked of one node, `Act` names pause, resume,
-remove, replay, retry and dismiss once, and `Noun` says which acts each takes — an
-Event subscription pause, resume and remove, a Subscription pause and resume
-only, since it is added and removed in the TOML configuration, a Message in
-the Dead Message Queue (`dead-message`) replay only, and a Message that
-failed (`message`, by its Journey's identifier) retry and dismiss (`runtime-model.md`
-section 13), at a Send Port or a Work Process alike
-(ADR-0066, amendment 2026-11-25).
+2026-11-13).
+
+**An action belongs to the type of an object** (ADR-0052, amendment
+2026-12-09), and the type implements the trait that declares its actions,
+`Actionable`. The trait, the types and their actions, their kinds and
+typed identifiers, the preview, `Order` and `Act` are `xmip-core-action`'s,
+a repository of their own since 2026-12-09: acting is no observation. What
+a node publishes implements the trait here, where it is declared
+(`actionable`): a Message in a Dead Message Queue, Replay where it has no
+Journey; a failed Message by its Journey, Resume and Dismiss; a
+Subscription, Pause and Resume; an Event subscription, Pause, Resume and
+Remove. A node, a stage, a Receive Location, a Work Process and a Send
+Port are paused and resumed by their own types there, each at the door of
+the node that runs it (ADR-0014, amendment 2026-12-09); which of them a
+scope is, is read here once by its place beneath its node, `held`, for
+every surface that asks a door and for the node that takes the act.
 
 ## Scopes, the clock and the surfaces
 
-A scope is an Xmip uniform resource identifier (URI), and the tree is its path (ADR-0027 clauses 3 and 4):
+A scope is a Xmip uniform resource identifier (URI), and the tree is its path (ADR-0027 clauses 3 and 4):
 the snapshot and the activity log answer at and beneath a scope by
 `xmip-core-node`'s one rule, `node::Scope::contains`.
 
@@ -197,6 +216,15 @@ keeps its files beside them: `threads`, `threads_most`, `places`,
 a time is the longest and room the least (`Counted::rollup`, which
 `Snapshot::measure` reads by). A time is written for a person once,
 `pressure::said`, which advice uses too.
+
+Three kinds after them are no pressure (ADR-0072, amendment 2026-12-09):
+`latency_us`, the median from a document's drop to its arrival over a Send
+Port's latest sends, published at the Port and drawn on the link a node
+delivers to a Party over (`TopologyLink::latency_ms`); and `stored_bytes`
+and `growth_bytes_per_hour`, what the node's own Xmip Storage keeps in its
+files and how fast it grew since the node started, at `<node>/storage`. A
+figure's value is written for a person once, `grouped` — `1,234` — which
+every surface and the Reports read from a publication call.
 
 The mood is `pressure::sustained`'s (clause 2): Fine while nothing waits
 for room, Working while work waits and the resource keeps up, whatever

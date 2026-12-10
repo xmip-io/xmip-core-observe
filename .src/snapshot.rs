@@ -5,13 +5,14 @@
 //! across it asks the hot path. This is the published thing. Receive, Process
 //! and Send write into it asynchronously; a surface reads whatever is here.
 //!
-//! Scope is an Xmip URI path over the execution tree, clause 4, and
+//! Scope is a Xmip URI path over the execution tree, clause 4, and
 //! [`Scope::contains`] is the prefix rule: health up the tree is the worst
 //! beneath, and a count up the tree is the sum beneath. A reader asking of
 //! many scopes at once searches them in [`Beneath`].
 
 mod beneath;
 mod kept;
+mod paused;
 mod stored;
 
 pub use beneath::Beneath;
@@ -98,8 +99,12 @@ pub struct Snapshot {
     /// The Messages that failed at each node's Send Port, by node and Port
     /// (`runtime-model.md` section 13).
     failed_messages: BTreeMap<(String, String), FailedMessages>,
-    /// Each node's Work Processes' Instances, by node and Work Process.
-    work_process_instances: BTreeMap<(String, String), WorkProcessInstances>,
+    /// Each node's Instances, by node, kind and Definition: its Work
+    /// Processes', its Receive Locations' and its Send Locations'.
+    work_process_instances: BTreeMap<
+        (String, crate::work_process_instance::InstanceKind, String),
+        WorkProcessInstances,
+    >,
     /// The crossings each node attempted, by node, direction, protocol,
     /// place and peer (ADR-0072, amendment 2026-12-08).
     crossings: BTreeMap<(String, String, String, String, String), Crossing>,
@@ -222,68 +227,6 @@ impl Snapshot {
         self.merge_stored(from);
     }
 
-    /// Pause everything at and beneath a scope. Each affected record is held at
-    /// [`PAUSED_SEVERITY`], its prior state kept for resume, and its counts stop.
-    /// `who` names the operator, for the evidence line. Returns
-    /// how many scopes it paused — zero when the scope names nothing.
-    pub fn pause(&mut self, scope: &str, who: &str, now: i64) -> usize {
-        let scope = Scope::new(scope);
-        let targets: Vec<String> = self
-            .health_records()
-            .map(|record| &record.scope)
-            .filter(|recorded| scope.contains(Scope::new(recorded)))
-            .cloned()
-            .collect();
-
-        for target in &targets {
-            if let Some(record) = self.health.take(target.as_str()) {
-                self.paused.replace(record);
-            }
-
-            self.health.insert(Kept(HealthRecord {
-                scope: target.clone(),
-                health: Health::Paused,
-                severity: PAUSED_SEVERITY,
-                evidence: format!("paused by {who}"),
-                observed_unix_nanos: now,
-            }));
-
-            self.counts.retain(|counting| counting.0.scope != *target);
-        }
-
-        targets.len()
-    }
-
-    /// Resume everything at and beneath a scope, putting back the state each
-    /// had before it was paused. Returns how many scopes it resumed.
-    pub fn resume(&mut self, scope: &str) -> usize {
-        let scope = Scope::new(scope);
-        let targets: Vec<String> = self
-            .paused
-            .iter()
-            .map(|kept| &kept.0.scope)
-            .filter(|recorded| scope.contains(Scope::new(recorded)))
-            .cloned()
-            .collect();
-
-        for target in &targets {
-            if let Some(record) = self.paused.take(target.as_str()) {
-                self.health.replace(record);
-            }
-        }
-
-        targets.len()
-    }
-
-    /// Whether a scope is paused — itself or an ancestor of it.
-    #[must_use]
-    pub fn is_paused(&self, scope: &str) -> bool {
-        let scope = Scope::new(scope);
-        self.paused
-            .iter()
-            .any(|paused| Scope::new(&paused.0.scope).contains(scope))
-    }
-
     /// Health at and beneath a scope, worst first and, within a mood, most
     /// severe first — a Done at 90 above a Done at 60, so the worst thing an
     /// operator can do something about is the first thing they see.
@@ -398,8 +341,8 @@ mod tests {
         // ADR-0041: a leaf's mood does not propagate. The leaf that owns the
         // trouble keeps its mood; the parent is displeased — Holding — drill in.
         let mut snapshot = Snapshot::new();
-        let (node, b) = (node(), at("receive/b"));
-        snapshot.record_health(health(&at("receive/a"), Health::Fine, 0));
+        let (node, b) = (node(), at("ReceiveLocation/b"));
+        snapshot.record_health(health(&at("ReceiveLocation/a"), Health::Fine, 0));
         snapshot.record_health(health(&b, Health::Done, 90));
 
         assert_eq!(
@@ -419,8 +362,8 @@ mod tests {
         // Not only Done: the moment anything below is not Fine, the parent is
         // Holding — a Working leaf below still leaves the parent displeased.
         let mut snapshot = Snapshot::new();
-        let b = at("receive/b");
-        snapshot.record_health(health(&at("receive/a"), Health::Fine, 0));
+        let b = at("ReceiveLocation/b");
+        snapshot.record_health(health(&at("ReceiveLocation/a"), Health::Fine, 0));
         snapshot.record_health(health(&b, Health::Working, 20));
 
         assert_eq!(snapshot.worst(&node()), Some(Health::Holding));
@@ -433,8 +376,8 @@ mod tests {
         // The mood says which; the number orders within it, so the
         // worst thing an operator can act on is the top row.
         let mut snapshot = Snapshot::new();
-        let severe = at("receive/severe");
-        snapshot.record_health(health(&at("receive/mild"), Health::Stressed, 40));
+        let severe = at("ReceiveLocation/severe");
+        snapshot.record_health(health(&at("ReceiveLocation/mild"), Health::Stressed, 40));
         snapshot.record_health(health(&severe, Health::Stressed, 85));
 
         let ordered = snapshot.health(&node());
@@ -450,7 +393,7 @@ mod tests {
     #[test]
     fn pausing_holds_a_scope_and_stops_its_counts() {
         let mut snapshot = Snapshot::new();
-        let orders = at("receive/orders");
+        let orders = at("ReceiveLocation/orders");
         snapshot.record_health(health(&orders, Health::Fine, 0));
         snapshot.record_count(count(&orders, 40));
 
@@ -471,7 +414,7 @@ mod tests {
     #[test]
     fn resume_puts_back_exactly_what_was_there() {
         let mut snapshot = Snapshot::new();
-        let a = at("receive/a");
+        let a = at("ReceiveLocation/a");
         snapshot.record_health(health(&a, Health::Done, 70));
 
         snapshot.pause(&a, "alice", 2_000);
@@ -487,14 +430,14 @@ mod tests {
     #[test]
     fn pausing_a_stage_pauses_every_location_in_it() {
         let mut snapshot = Snapshot::new();
-        let (a, c) = (at("receive/a"), at("send/c"));
+        let (a, c) = (at("ReceiveLocation/a"), at("SendPort/c"));
         snapshot.record_health(health(&a, Health::Fine, 0));
-        snapshot.record_health(health(&at("receive/b"), Health::Fine, 0));
+        snapshot.record_health(health(&at("ReceiveLocation/b"), Health::Fine, 0));
         snapshot.record_health(health(&c, Health::Fine, 0));
 
-        let paused = snapshot.pause(&at("receive"), "alice", 2_000);
+        let paused = snapshot.pause(&at("ReceiveLocation"), "alice", 2_000);
 
-        assert_eq!(paused, 2, "both receive locations, not the send one");
+        assert_eq!(paused, 2, "both Receive Locations, not the Send Port");
         assert!(snapshot.is_paused(&a));
         assert!(!snapshot.is_paused(&c));
     }
@@ -504,7 +447,7 @@ mod tests {
         // The node goes on observing while an operator holds a Location down;
         // its fresh reading must not un-pause it.
         let mut snapshot = Snapshot::new();
-        let a = at("receive/a");
+        let a = at("ReceiveLocation/a");
         snapshot.record_health(health(&a, Health::Fine, 0));
         snapshot.pause(&a, "alice", 2_000);
 
@@ -515,10 +458,10 @@ mod tests {
 
     #[test]
     fn a_merge_carries_every_table_and_a_pause_with_what_it_held() {
-        let (a, node) = (at("receive/a"), node());
+        let (a, node) = (at("ReceiveLocation/a"), node());
         let mut from = Snapshot::new();
         from.record_health(health(&a, Health::Done, 70));
-        from.record_count(count(&at("receive/b"), 3));
+        from.record_count(count(&at("ReceiveLocation/b"), 3));
         from.pause(&a, "alice", 2_000);
         from.record_dead_message(DeadMessage {
             node: node.clone(),
@@ -557,7 +500,7 @@ mod tests {
         assert_eq!(into.unheard().count(), 1, "what a node does not hear");
         assert_eq!(into.subscriptions().count(), 1);
         assert_eq!(
-            into.measure(&at("receive/b"), Counted::Streams)
+            into.measure(&at("ReceiveLocation/b"), Counted::Streams)
                 .map(|count| count.value),
             Some(3)
         );
@@ -573,17 +516,17 @@ mod tests {
         let mut snapshot = Snapshot::new();
         let cluster = test_cluster();
         let (name, root) = (&cluster.name, cluster.scope());
-        let hosted = format!("xmip://edge-01/{name}/receive/a");
+        let hosted = format!("xmip://edge-01/{name}/ReceiveLocation/a");
         snapshot.record_health(health(&hosted, Health::Done, 90));
 
         assert_eq!(snapshot.health(&root).len(), 1);
         assert_eq!(snapshot.worst(&root), Some(Health::Holding));
-        let slashed = format!("{root}/receive/a/");
+        let slashed = format!("{root}/ReceiveLocation/a/");
         assert_eq!(snapshot.worst(&slashed), Some(Health::Done));
         assert_eq!(
-            snapshot.pause(&format!("{name}/receive"), "alice", 2_000),
+            snapshot.pause(&format!("{name}/ReceiveLocation"), "alice", 2_000),
             1
         );
-        assert!(snapshot.is_paused(&format!("{root}/receive/a")));
+        assert!(snapshot.is_paused(&format!("{root}/ReceiveLocation/a")));
     }
 }

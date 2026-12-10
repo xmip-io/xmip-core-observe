@@ -18,6 +18,8 @@ mod layout;
 
 use std::time::{Duration, Instant};
 
+use node::Stage;
+
 use xmip_core_observe::topology::window::Window;
 use xmip_core_observe::{
     Count, Counted, Health, NodeKind, Origin, Pattern, Snapshot, Topology, TopologyLink,
@@ -66,6 +68,7 @@ fn link(id: String, from: String, to: String) -> TopologyLink {
         progress: 0.0,
         attempts: 0,
         evidence: String::new(),
+        over: Vec::new(),
     }
 }
 
@@ -96,17 +99,29 @@ fn drawing() -> (Topology, Snapshot) {
     )];
     let mut links = Vec::new();
     let mut snapshot = Snapshot::new();
-    let (receives, sends) = ("receive/Orders from Party-A", "send/Invoices to Party-B");
+    // Each by kind and name, a Location beneath its Port (ADR-0027,
+    // amendment 2026-12-09); drawn by the stage word and its name.
+    let (receives, sends) = (
+        "ReceivePort/Orders/ReceiveLocation/Orders%20from%20Party-A",
+        "SendPort/Invoices%20to%20Party-B",
+    );
+    let endpoints = [
+        ("receive", "Orders from Party-A", receives),
+        ("send", "Invoices to Party-B", sends),
+    ];
     for n in 0..NODES {
         let (id, scope) = (format!("node/{name}{n}"), format!("{root}/node/{name}{n}"));
         nodes.push(thing(id.clone(), "cluster", NodeKind::Node, scope.clone()));
-        for stage in ["receive", "process", "send"] {
-            let (at, within) = (format!("{id}/{stage}"), format!("{scope}/{stage}"));
+        for stage in Stage::ALL {
+            let begins = stage.kinds()[0].word();
+            let (at, within) = (
+                format!("{id}/{}", stage.name()),
+                format!("{scope}/{begins}"),
+            );
             nodes.push(thing(at, &id, NodeKind::Stage, within));
         }
-        for leaf in [receives, sends] {
-            let (stage, _) = leaf.split_once('/').expect("a stage and a Location");
-            let (at, within) = (format!("{id}/{leaf}"), format!("{scope}/{leaf}"));
+        for (stage, named, leaf) in endpoints {
+            let (at, within) = (format!("{id}/{stage}/{named}"), format!("{scope}/{leaf}"));
             nodes.push(thing(
                 at,
                 &format!("{id}/{stage}"),

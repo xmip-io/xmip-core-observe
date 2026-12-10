@@ -7,8 +7,9 @@
 //! Nothing here is inferred from a socket or from a name. A node is drawn
 //! because its publisher names it; a stage because the node declared it
 //! (ADR-0056: its record at [`crate::capability::scope`]) or reported on it;
-//! an endpoint because a record sits beneath the stage, one per segment
-//! after it — the System Tests' transports, a service node's Locations. A
+//! an endpoint because a record names an artifact of a kind on the stage
+//! ([`endpoint`]; ADR-0027, amendment 2026-12-09) — the System Tests'
+//! transports, a service node's Locations and Ports. A
 //! drawn thing above its leaves is Fine or Holding (`Health::rolled`,
 //! ADR-0041). Everything is drawn still, its activity zero: what moved
 //! through it is stated by its publisher's [`super::window::Window`], never
@@ -21,8 +22,9 @@
 //! 2026-09-30 the System Tests held this drawing, and no other publisher drew
 //! a topology at all.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
+use node::artifact::{self, Artifact, ArtifactKind};
 use node::scope::{NODE, Scope};
 use node::{Capability, Stage};
 
@@ -167,18 +169,39 @@ pub fn members(snapshot: &Snapshot, root: &str, members: &[Member]) -> Vec<Topol
     drawn
 }
 
-/// What is placed beneath the stage `stage` of the node at `node_scope`, by
-/// name, once each: each Location or Port it reported on beneath receive and
-/// send, and beneath process each Subscription the node published it routes
-/// by — what its stage is drawn holding, and what a relation says is placed
-/// on it ([`super::relate`]). Borrowed from the snapshot.
+/// What is placed on the stage `stage` of the node at `node_scope`, by name,
+/// once each, with the scope it stands at: on Receive each Receive Location
+/// it reported on, on Send each Send Port, Send Port Group or Send Location
+/// of no Port, and on the Work Process stage each Subscription the node
+/// published it routes by (ADR-0027, amendment 2026-12-09) — what its stage
+/// is drawn holding, and what a relation says is placed on it
+/// ([`super::relate`]).
 #[must_use]
-pub fn placed<'a>(beneath: &Beneath<'a>, node_scope: &str, stage: Stage) -> BTreeSet<&'a str> {
+pub fn placed(beneath: &Beneath<'_>, node_scope: &str, stage: Stage) -> BTreeMap<String, String> {
     if stage == Stage::Process {
         routed_by(beneath.snapshot(), node_scope)
     } else {
-        endpoints(beneath, node_scope, stage.name())
+        endpoints(beneath, node_scope, stage)
     }
+}
+
+/// The artifact a drawing draws `scope` within, with the stage it is on: on
+/// Receive its Receive Location; on another stage the first artifact beneath
+/// its node — a Subscription or a Work Process, a Send Port, a Send Port
+/// Group or a Send Location of no Port. None for a Receive Port alone and
+/// for a scope that names no artifact (ADR-0027, amendment 2026-12-09).
+#[must_use]
+pub fn endpoint(scope: &str) -> Option<(Stage, Artifact<'_>)> {
+    let named = artifact::artifacts(scope);
+    let first = named.first()?;
+    let stage = first.kind.stage()?;
+    let drawn = match stage {
+        Stage::Receive => named
+            .iter()
+            .find(|one| one.kind == ArtifactKind::ReceiveLocation)?,
+        Stage::Process | Stage::Send => first,
+    };
+    Some((stage, *drawn))
 }
 
 /// Where the cluster at `root` is read, its mood and what moved through it
@@ -243,25 +266,37 @@ pub fn stages(beneath: &Beneath<'_>, name: &str, scope: &str, drawn: &mut Vec<To
         if !declared.can(stage) && !reported {
             continue;
         }
-        let (at, parent) = (joined(&[scope, "/", stage.name()]), node_id(name));
+        // The box stands where its stage begins first among the kinds it
+        // holds records at — `<node>/ReceivePort`, `<node>/ReceiveLocation`
+        // where its Locations have no Port — so it drills to what it shows,
+        // its mood the worst of every kind on it (ADR-0027, amendment
+        // 2026-12-09). Labeled by its title, Work Process for the process
+        // stage; the id keeps the word (ADR-0027, amendment 2026-11-11).
+        let kinds = stage.kinds();
+        let first = kinds
+            .iter()
+            .find(|kind| beneath.holds_beneath(scope, kind.word()))
+            .or(kinds.first())
+            .map_or("", |kind| kind.word());
+        let (at, parent) = (joined(&[scope, "/", first]), node_id(name));
         let id = joined(&[&parent, "/", stage.name()]);
-        // Labeled by its title, Work Process for the process stage; the id
-        // and the scope keep the word (ADR-0027, amendment 2026-11-11).
         let kind = (stage.title().to_string(), NodeKind::Stage);
-        let worst = beneath.worst(&at);
+        let worst = stage
+            .kinds()
+            .iter()
+            .filter_map(|kind| beneath.worst_beneath(scope, kind.word()))
+            .min_by(|a, b| a.standing().cmp(&b.standing()));
         let staged = drawn.len();
         drawn.push(part(worst, (id, parent), kind, at));
-        // Beneath receive and send each Location or Port it reported on;
-        // beneath the process stage each Subscription the node published
-        // it routes by, which a Receive Location feeds, and nothing else
-        // its scopes hold (ADR-0018, amendment 2026-11-11).
-        for endpoint in placed(beneath, scope, stage) {
+        // On receive and send each Location or Port it reported on; on the
+        // process stage each Subscription the node published it routes by,
+        // which a Receive Location feeds, and nothing else its scopes hold
+        // (ADR-0018, amendment 2026-11-11). Each at its own scope.
+        for (endpoint, within) in placed(beneath, scope, stage) {
             let on = &drawn[staged];
-            let within = joined(&[&on.scope, "/", endpoint]);
-            let ids = (joined(&[&on.id, "/", endpoint]), on.id.clone());
+            let ids = (joined(&[&on.id, "/", &endpoint]), on.id.clone());
             let worst = beneath.worst(&within);
-            let kind = (endpoint.to_string(), NodeKind::Endpoint);
-            drawn.push(part(worst, ids, kind, within));
+            drawn.push(part(worst, ids, (endpoint, NodeKind::Endpoint), within));
         }
     }
 }
@@ -280,13 +315,21 @@ fn reported(beneath: &Beneath<'_>, scope: &str) -> (Capability, [bool; Stage::AL
         if declared.is_none() && crate::capability::is_scope(&record.scope, scope) {
             declared = Some(record);
         }
+        let on = leaf
+            .and_then(ArtifactKind::named)
+            .and_then(ArtifactKind::stage);
         for (stage, reported) in Stage::ALL.iter().zip(&mut reported) {
-            *reported |= leaf == Some(stage.name());
+            *reported |= on == Some(*stage);
         }
     }
     if scope.ends_with('/') {
         // A leaf beneath it is found by the scope written out.
-        reported = Stage::ALL.map(|stage| beneath.holds_beneath(scope, stage.name()));
+        reported = Stage::ALL.map(|stage| {
+            stage
+                .kinds()
+                .iter()
+                .any(|kind| beneath.holds_beneath(scope, kind.word()))
+        });
     }
     let declared = declared
         .and_then(|record| Capability::from_evidence(&record.evidence).ok())
@@ -294,28 +337,31 @@ fn reported(beneath: &Beneath<'_>, scope: &str) -> (Capability, [bool; Stage::AL
     (declared, reported)
 }
 
-/// The endpoints the stage called `stage` of the node at `node_scope` has
-/// reported on: the segment after the stage in every scope beneath it, once
-/// each, in order.
-fn endpoints<'a>(beneath: &Beneath<'a>, node_scope: &str, stage: &str) -> BTreeSet<&'a str> {
-    beneath
-        .records_beneath(node_scope, stage)
-        .filter_map(|record| {
-            let rest = record.scope.strip_prefix(node_scope)?.strip_prefix('/')?;
-            rest.strip_prefix(stage)?.strip_prefix('/')
-        })
-        .filter_map(|rest| rest.split('/').next())
-        .filter(|endpoint| !endpoint.is_empty())
+/// The endpoints the stage `stage` of the node at `node_scope` has reported
+/// on: the artifact each record beneath a kind on it is drawn within
+/// ([`endpoint`]), by name, once each, in order, with its scope.
+fn endpoints(beneath: &Beneath<'_>, node_scope: &str, stage: Stage) -> BTreeMap<String, String> {
+    stage
+        .kinds()
+        .iter()
+        .flat_map(|kind| beneath.records_beneath(node_scope, kind.word()))
+        .filter_map(|record| endpoint(&record.scope))
+        .filter(|(on, _)| *on == stage)
+        .map(|(_, drawn)| (drawn.name(), drawn.scope.to_string()))
         .collect()
 }
 
 /// The Subscriptions the node at `scope` published it routes by, by name,
-/// once each: what its process stage is drawn holding (`Subscription`).
-fn routed_by<'a>(snapshot: &'a Snapshot, scope: &str) -> BTreeSet<&'a str> {
+/// once each, each at its scope: what its process stage is drawn holding
+/// (`Subscription`).
+fn routed_by(snapshot: &Snapshot, scope: &str) -> BTreeMap<String, String> {
     snapshot
         .subscriptions()
         .filter(|subscription| Scope::new(&subscription.node) == Scope::new(scope))
-        .map(|subscription| subscription.name.as_str())
+        .map(|subscription| {
+            let at = artifact::beneath(scope, ArtifactKind::Subscription, &subscription.name);
+            (subscription.name.clone(), at)
+        })
         .collect()
 }
 
@@ -363,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn a_node_draws_what_it_declared_and_an_endpoint_per_segment_beneath_a_stage() {
+    fn a_node_draws_what_it_declared_and_an_endpoint_per_location_at_its_own_scope() {
         let cluster = test_cluster();
         let (root, scope, name) = (
             cluster.scope(),
@@ -375,8 +421,16 @@ mod tests {
         for (leaf, health, evidence) in [
             ("capability", Health::Fine, declares.as_str()),
             ("system-process", Health::Fine, "alive: pid 7"),
-            ("receive/In", Health::Stressed, "refused at its gate"),
-            ("receive/In/authentication", Health::Fine, "said"),
+            (
+                "ReceivePort/Orders/ReceiveLocation/In",
+                Health::Stressed,
+                "refused at its gate",
+            ),
+            (
+                "ReceivePort/Orders/ReceiveLocation/In/authentication",
+                Health::Fine,
+                "said",
+            ),
         ] {
             snapshot.record_health(record(&format!("{scope}/{leaf}"), health, evidence));
         }
@@ -407,6 +461,11 @@ mod tests {
         );
         assert_eq!(drawn[3].state, Health::Stressed, "the endpoint's own");
         assert_eq!(drawn[2].state, Health::Holding, "a parent rolls up");
+        // The box where its stage begins first, each endpoint at its own
+        // scope (ADR-0027, amendment 2026-12-09).
+        assert_eq!(drawn[2].scope, format!("{scope}/ReceivePort"));
+        let location = format!("{scope}/ReceivePort/Orders/ReceiveLocation/In");
+        assert_eq!(drawn[3].scope, location);
         assert_eq!(
             drawn[4].origin,
             Origin::Configured,
@@ -419,10 +478,14 @@ mod tests {
         );
 
         // A Subscription the node published is drawn beneath its process
-        // stage, as a Location is beneath receive; whatever else a scope
-        // beneath the stage holds — a transport's name — is not.
-        for leaf in ["Invoices", "tcp"] {
-            snapshot.record_health(record(&format!("{scope}/process/{leaf}"), Health::Fine, ""));
+        // stage, as a Location is beneath receive; whatever else the stage
+        // holds — a Work Process — is not.
+        for (kind, leaf) in [
+            (ArtifactKind::Subscription, "Invoices"),
+            (ArtifactKind::WorkProcess, "Order in parts"),
+        ] {
+            let at = artifact::beneath(&scope, kind, leaf);
+            snapshot.record_health(record(&at, Health::Fine, ""));
         }
         snapshot.record_subscription(crate::Subscription {
             node: scope.clone(),
@@ -437,5 +500,31 @@ mod tests {
             .collect();
         assert_eq!(beneath, ["Invoices"], "{drawn:?}");
         assert_eq!(system_process(&scope), format!("{scope}/system-process"));
+    }
+
+    #[test]
+    fn a_box_whose_locations_have_no_port_stands_where_they_are() {
+        let cluster = test_cluster();
+        let (root, scope, name) = (
+            cluster.scope(),
+            cluster.node_scope(0),
+            cluster.node(0).name.as_str(),
+        );
+        let mut snapshot = Snapshot::new();
+        let at = artifact::beneath(&scope, ArtifactKind::ReceiveLocation, "In");
+        snapshot.record_health(record(&at, Health::Fine, ""));
+
+        let drawn = members(&snapshot, &root, &[Member::new(name, &[], None)]);
+        let receive = format!("node/{name}/receive");
+        let boxed = drawn.iter().find(|one| one.id == receive).expect("drawn");
+        assert_eq!(boxed.scope, format!("{scope}/ReceiveLocation"), "{drawn:?}");
+        let endpoint = drawn
+            .iter()
+            .find(|one| one.parent == receive)
+            .expect("drawn");
+        assert_eq!(
+            (endpoint.label.as_str(), endpoint.scope.as_str()),
+            ("In", at.as_str())
+        );
     }
 }

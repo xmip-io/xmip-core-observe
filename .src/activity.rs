@@ -148,11 +148,11 @@ mod tests {
     #[test]
     fn recent_returns_items_beneath_a_scope_newest_first() {
         let mut activity = Activity::default();
-        activity.record(item(ItemKind::Stream, &at("receive/a"), "s1", 1));
-        activity.record(item(ItemKind::Message, &at("send/b"), "m1", 2));
-        activity.record(item(ItemKind::Stream, &at("receive/a"), "s2", 3));
+        activity.record(item(ItemKind::Stream, &at("ReceiveLocation/a"), "s1", 1));
+        activity.record(item(ItemKind::Message, &at("SendPort/b"), "m1", 2));
+        activity.record(item(ItemKind::Stream, &at("ReceiveLocation/a"), "s2", 3));
 
-        let at_a = activity.recent(&at("receive/a"), None, 10);
+        let at_a = activity.recent(&at("ReceiveLocation/a"), None, 10);
         assert_eq!(at_a.len(), 2);
         assert_eq!(at_a[0].id, "s2", "newest first");
         assert_eq!(at_a[1].id, "s1");

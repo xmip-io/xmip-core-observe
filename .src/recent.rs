@@ -130,9 +130,21 @@ mod tests {
         let mut activity = Activity::default();
         let cluster = test_cluster();
         let (node, other) = (cluster.node_scope(0), cluster.node_scope(1));
-        activity.record(item(ItemKind::Stream, &format!("{node}/receive/tcp"), "s1"));
-        activity.record(item(ItemKind::Journey, &format!("{node}/process/p"), "j1"));
-        activity.record(item(ItemKind::Message, &format!("{other}/send/tcp"), "m1"));
+        activity.record(item(
+            ItemKind::Stream,
+            &format!("{node}/ReceiveLocation/tcp"),
+            "s1",
+        ));
+        activity.record(item(
+            ItemKind::Journey,
+            &format!("{node}/Subscription/p"),
+            "j1",
+        ));
+        activity.record(item(
+            ItemKind::Message,
+            &format!("{other}/SendPort/tcp"),
+            "m1",
+        ));
 
         let recent = Recent::of(&node, &activity);
         assert_eq!(recent.items.len(), 2, "only what is beneath the node");

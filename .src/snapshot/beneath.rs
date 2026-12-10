@@ -234,10 +234,10 @@ mod tests {
             Health::Working,
         ];
         let leaves = [
-            format!("{first}/receive/Orders"),
-            format!("{first}/receive/Orders/authorization"),
-            format!("{first}/send/Invoices/"),
-            format!("{sibling}/receive/Orders"),
+            format!("{first}/ReceiveLocation/Orders"),
+            format!("{first}/ReceiveLocation/Orders/authorization"),
+            format!("{first}/SendPort/Invoices/"),
+            format!("{sibling}/ReceiveLocation/Orders"),
             format!("{second}/storage"),
             format!("xmip://host-1/{path}/node/{}/reached", cluster.node(1).name),
             format!("{root}/node"),
@@ -257,9 +257,9 @@ mod tests {
             format!("{root}/"),
             format!("{root}/node"),
             first.clone(),
-            format!("{first}/receive"),
-            format!("{first}/receive/Orders"),
-            format!("{first}/send"),
+            format!("{first}/ReceiveLocation"),
+            format!("{first}/ReceiveLocation/Orders"),
+            format!("{first}/SendPort"),
             sibling,
             second,
             format!("{root}/nowhere"),
@@ -308,7 +308,13 @@ mod tests {
             );
             assert_eq!(beneath.holds(scope), !health.is_empty(), "{scope:?}");
             for leaf in [
-                "receive", "send", "Orders", "node", "storage", "nowhere", "",
+                "ReceiveLocation",
+                "SendPort",
+                "Orders",
+                "node",
+                "storage",
+                "nowhere",
+                "",
             ] {
                 let written = format!("{scope}/{leaf}");
                 let health = snapshot.health(&written);

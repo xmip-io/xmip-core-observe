@@ -60,12 +60,13 @@ fn drawing(snapshot: &Snapshot, names: &[&str]) -> Topology {
 /// and receiving over `b`, the second the other way round.
 fn drawn() -> Topology {
     let mut snapshot = Snapshot::new();
-    health(&mut snapshot, "receive/a/json", Health::Fine);
-    health(&mut snapshot, "receive/b/json", Health::Done);
-    health(&mut snapshot, "send/a/json", Health::Fine);
-    count(&mut snapshot, "receive/a", Counted::Streams, 3);
-    count(&mut snapshot, "receive/b", Counted::Streams, 4);
-    count(&mut snapshot, "send/a", Counted::Messages, 5);
+    health(&mut snapshot, "ReceiveLocation/a/json", Health::Fine);
+    health(&mut snapshot, "ReceiveLocation/b/json", Health::Done);
+    health(&mut snapshot, "SendPort/a/json", Health::Fine);
+    count(&mut snapshot, "ReceiveLocation/a", Counted::Streams, 3);
+    count(&mut snapshot, "ReceiveLocation/b", Counted::Streams, 4);
+    count(&mut snapshot, "SendPort/a", Counted::Messages, 5);
+    count(&mut snapshot, "SendPort/a", Counted::Latency, 12_345);
     let mut topology = drawing(&snapshot, &[node().as_str()]);
     let (a, b) = (["a".to_string()], ["b".to_string()]);
     let parties = [
@@ -130,15 +131,25 @@ fn each_party_is_drawn_over_its_own_transports_on_each_side() {
         (two.protocol.as_str(), two.volume, two.state),
         ("b", 4, Health::Done)
     );
-    assert_eq!(link(&send, "party/receiving/two").volume, 5);
+    let delivered = link(&send, "party/receiving/two");
+    assert_eq!(delivered.volume, 5);
+    // The link a node delivers over takes the median from a document's
+    // drop to its arrival there, in milliseconds; a link it takes from
+    // times none (ADR-0072, amendment 2026-12-09).
+    assert!(
+        (delivered.latency_ms - 12.345).abs() < 1e-9,
+        "{}",
+        delivered.latency_ms
+    );
+    assert!(one.latency_ms.abs() < f64::EPSILON && two.latency_ms.abs() < f64::EPSILON);
 }
 
 #[test]
 fn a_facing_party_faces_every_endpoint_and_the_whole_count() {
     let mut snapshot = Snapshot::new();
-    health(&mut snapshot, "receive/a/json", Health::Fine);
-    health(&mut snapshot, "receive/b/json", Health::Fine);
-    count(&mut snapshot, "receive", Counted::Streams, 9);
+    health(&mut snapshot, "ReceiveLocation/a/json", Health::Fine);
+    health(&mut snapshot, "ReceiveLocation/b/json", Health::Fine);
+    count(&mut snapshot, "ReceiveLocation", Counted::Streams, 9);
     let topology = drawing(&snapshot, &[node().as_str()]);
     let transports = [
         ("a".to_string(), "file".to_string()),
@@ -150,7 +161,7 @@ fn a_facing_party_faces_every_endpoint_and_the_whole_count() {
             &snapshot,
             &root(),
             &[node().as_str()],
-            transports,
+            (transports, &[]),
             &mut drawn,
         );
         drawn.links[0].clone()
@@ -174,7 +185,7 @@ fn one_location_facing_a_party_gives_its_transport_never_its_name() {
     let mut snapshot = Snapshot::new();
     health(
         &mut snapshot,
-        "receive/Sales orders from Party-A",
+        "ReceiveLocation/Sales%20orders%20from%20Party-A",
         Health::Fine,
     );
     let mut topology = drawing(&snapshot, &[node().as_str()]);
@@ -183,7 +194,7 @@ fn one_location_facing_a_party_gives_its_transport_never_its_name() {
         &snapshot,
         &root(),
         &[node().as_str()],
-        &transports,
+        (&transports, &[]),
         &mut topology,
     );
     let link = &topology.links[0];
@@ -192,6 +203,97 @@ fn one_location_facing_a_party_gives_its_transport_never_its_name() {
         link.evidence.contains("at Sales orders from Party-A"),
         "{}",
         link.evidence
+    );
+}
+
+/// ADR-0052, amendment 2026-12-09: a Party a Send Port names is drawn by
+/// its name over that Port, and the numbered RX-Party only over the Ports
+/// no Party is named for; none where every Port names one.
+#[test]
+fn a_party_a_send_port_names_is_drawn_by_its_name_and_the_numbered_one_over_the_rest() {
+    let mut snapshot = Snapshot::new();
+    for leaf in [
+        "ReceiveLocation/In",
+        "SendPort/Orders",
+        "SendPort/Invoices",
+        "SendPort/Stock",
+    ] {
+        health(&mut snapshot, leaf, Health::Fine);
+    }
+    count(&mut snapshot, "SendPort/Orders", Counted::Messages, 2);
+    count(&mut snapshot, "SendPort/Invoices", Counted::Messages, 3);
+    count(&mut snapshot, "SendPort/Stock", Counted::Messages, 4);
+    let transports: Vec<(String, String)> = ["In", "Orders", "Invoices", "Stock"]
+        .map(|one| (one.to_string(), "file".to_string()))
+        .to_vec();
+    let to = |port: &str, party: &str| (port.to_string(), party.to_string());
+    let delivered = [to("Orders", "Party-A"), to("Invoices", "Party-A")];
+    let mut topology = drawing(&snapshot, &[node().as_str()]);
+    facing(
+        &snapshot,
+        &root(),
+        &[node().as_str()],
+        (&transports, &delivered),
+        &mut topology,
+    );
+
+    let party = topology
+        .nodes
+        .iter()
+        .find(|one| one.id == "party/receiving/Party-A")
+        .expect("the named Party");
+    assert_eq!(
+        (party.label.as_str(), party.scope.clone()),
+        ("Party-A", format!("{}/party/Party-A", root()))
+    );
+    let into = |id: &str| {
+        topology
+            .links
+            .iter()
+            .find(|link| link.to == id)
+            .unwrap_or_else(|| panic!("{id}: {:?}", topology.links))
+    };
+    let named = into("party/receiving/Party-A");
+    assert_eq!((named.protocol.as_str(), named.volume), ("file", 5));
+    assert!(
+        ["Orders", "Invoices"]
+            .iter()
+            .all(|port| named.evidence.contains(port))
+            && !named.evidence.contains("Stock"),
+        "{}",
+        named.evidence
+    );
+    let numbered = into(&format!("party/receiving/node/{}", node()));
+    assert_eq!((numbered.protocol.as_str(), numbered.volume), ("file", 4));
+    assert!(
+        numbered.evidence.contains("at Stock"),
+        "{}",
+        numbered.evidence
+    );
+    assert!(
+        topology
+            .nodes
+            .iter()
+            .any(|one| one.label == format!("{TX_PARTY} 1")),
+        "the sending side, which names none, keeps its numbered Party"
+    );
+
+    let every = [to("Stock", "Party-B")];
+    let mut whole = drawing(&snapshot, &[node().as_str()]);
+    let all: Vec<(String, String)> = delivered.iter().chain(&every).cloned().collect();
+    facing(
+        &snapshot,
+        &root(),
+        &[node().as_str()],
+        (&transports, &all),
+        &mut whole,
+    );
+    assert!(
+        !whole
+            .nodes
+            .iter()
+            .any(|one| one.label == format!("{RX_PARTY} 1")),
+        "no numbered Party where every Port names one"
     );
 }
 
@@ -207,18 +309,18 @@ fn each_node_facing_outside_has_a_party_of_its_own_numbered_in_the_order_given()
     let [first, second, third] = [0, 1, 2].map(|at| test.node(at).name.clone());
     let mut snapshot = Snapshot::new();
     for (name, leaf) in [
-        (&first, "receive/In"),
-        (&first, "send/Out"),
-        (&second, "receive/In"),
-        (&third, "receive/In"),
-        (&third, "send/Out"),
+        (&first, "ReceiveLocation/In"),
+        (&first, "SendPort/Out"),
+        (&second, "ReceiveLocation/In"),
+        (&third, "ReceiveLocation/In"),
+        (&third, "SendPort/Out"),
     ] {
         health_at(&mut snapshot, name, leaf, Health::Fine);
     }
     // The order given is the map's, here the reverse of the names'.
     let order = [third.as_str(), second.as_str(), first.as_str()];
     let mut topology = drawing(&snapshot, &order);
-    facing(&snapshot, &root(), &order, &[], &mut topology);
+    facing(&snapshot, &root(), &order, (&[], &[]), &mut topology);
     let party = |side: &str, name: &str| {
         let id = format!("party/{side}/node/{name}");
         topology

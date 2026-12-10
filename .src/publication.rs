@@ -416,7 +416,10 @@ mod tests {
 
     fn published() -> Snapshot {
         let node = node();
-        let (a, b) = (format!("{node}/receive/a"), format!("{node}/send/b"));
+        let (a, b) = (
+            format!("{node}/ReceiveLocation/a"),
+            format!("{node}/SendPort/b"),
+        );
         let mut snapshot = Snapshot::new();
         snapshot.record_health(record(&a, Health::Fine, 5));
         snapshot.record_health(record(&b, Health::Done, 9));
@@ -454,7 +457,7 @@ mod tests {
         let read =
             Publication::read(&Publication::whole("n", &node, &written).to_toml()).expect("reads");
         let snapshot = read.snapshot();
-        let send = format!("{node}/send");
+        let send = format!("{node}/SendPort");
 
         assert_eq!(snapshot.health(&node), written.health(&node));
         assert_eq!(

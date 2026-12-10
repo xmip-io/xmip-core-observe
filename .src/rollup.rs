@@ -81,8 +81,8 @@ mod tests {
         let cluster = test_cluster();
         let root = cluster.scope();
         let mut snapshot = Snapshot::new();
-        snapshot.record_health(recorded(0, "receive/orders", Health::Fine, 0));
-        snapshot.record_health(recorded(1, "send/invoices", Health::Stressed, 60));
+        snapshot.record_health(recorded(0, "ReceiveLocation/orders", Health::Fine, 0));
+        snapshot.record_health(recorded(1, "SendPort/invoices", Health::Stressed, 60));
         snapshot.record_health(recorded(1, "system-process", Health::Fine, 0));
         // A test run at the cluster itself is no node's, and not rolled up.
         snapshot.record_health(HealthRecord {
@@ -94,10 +94,10 @@ mod tests {
 
         assert_eq!(rolled.scope, format!("{root}/node"));
         assert_eq!((rolled.health, rolled.severity), (Health::Stressed, 59));
-        let worst = format!("{}/send/invoices", cluster.node(1).name);
+        let worst = format!("{}/SendPort/invoices", cluster.node(1).name);
         assert_eq!(
             rolled.evidence,
-            format!("2 nodes, 2 of 3 leaves fine; worst {worst}: send/invoices said so")
+            format!("2 nodes, 2 of 3 leaves fine; worst {worst}: SendPort/invoices said so")
         );
         assert_eq!(rolled.observed_unix_nanos, 9);
     }
@@ -106,7 +106,7 @@ mod tests {
     fn every_leaf_fine_is_fine_and_nothing_published_is_working() {
         let root = test_cluster().scope();
         let mut snapshot = Snapshot::new();
-        snapshot.record_health(recorded(0, "receive/orders", Health::Fine, 0));
+        snapshot.record_health(recorded(0, "ReceiveLocation/orders", Health::Fine, 0));
         let fine = nodes(&snapshot, &root, 1, 9);
         assert_eq!(
             (fine.health, fine.severity, fine.evidence.as_str()),

@@ -128,7 +128,7 @@ mod tests {
     fn a_nodes_own_series_crosses_the_file_whole() {
         let mut history = History::default();
         let node = test_cluster().node_scope(0);
-        let receive = format!("{node}/receive");
+        let receive = format!("{node}/ReceiveLocation");
         for (value, at) in [(3, 10), (5, 20)] {
             let mut snapshot = Snapshot::new();
             snapshot.record_count(count(&node, Counted::Bytes, value, at));

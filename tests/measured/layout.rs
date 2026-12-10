@@ -119,7 +119,7 @@ fn a_cluster_related_by_role_drawing_as_many_things_is_laid_out_within_a_millise
         .into_iter()
         .map(|member| member.node.as_str())
         .collect();
-    party::facing(&snapshot, &root, &ordered, &[], &mut topology);
+    party::facing(&snapshot, &root, &ordered, (&[], &[]), &mut topology);
     assert!(topology.nodes.len() >= DRAWN, "{}", topology.nodes.len());
     let placed = topology
         .nodes

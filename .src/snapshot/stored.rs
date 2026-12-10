@@ -38,10 +38,15 @@ impl Snapshot {
         self.failed_messages.values()
     }
 
-    /// Record the Instances of one Work Process a node runs. Replaces what
-    /// was there for that node and Work Process.
+    /// Record the Instances of one Definition a node runs — a Work Process,
+    /// a Receive Location or a Send Location. Replaces what was there for that
+    /// node and Definition.
     pub fn record_work_process_instances(&mut self, instances: WorkProcessInstances) {
-        let key = (instances.node.clone(), instances.work_process.clone());
+        let key = (
+            instances.node.clone(),
+            instances.kind,
+            instances.work_process.clone(),
+        );
         self.work_process_instances.insert(key, instances);
     }
 

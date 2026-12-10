@@ -292,6 +292,7 @@ impl TopologyLink {
             progress,
             attempts,
             evidence,
+            over,
         } = drawn;
         self.id.clone_from(id);
         self.from.clone_from(from);
@@ -307,6 +308,7 @@ impl TopologyLink {
         self.progress = *progress;
         self.attempts = *attempts;
         self.evidence.clone_from(evidence);
+        self.over.clone_from(over);
     }
 }
 
@@ -384,6 +386,12 @@ pub struct TopologyLink {
     pub attempts: u32,
     #[serde(default)]
     pub evidence: String,
+    /// The endpoints a Party's link runs over, by the label each is drawn
+    /// with, where it runs over some of its stage's and not all: a Party a
+    /// Send Port names, and the numbered one over the Ports left (ADR-0052,
+    /// amendment 2026-12-09). Empty, every endpoint the stage holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<String>,
 }
 
 #[cfg(test)]
