@@ -12,9 +12,7 @@ use super::{Drawing, Facing};
 /// named in the link's evidence (ADR-0018, amendment 2026-11-11).
 impl Drawing<'_> {
     pub(super) fn over_what(&self, facing: &Facing) -> String {
-        let words: BTreeSet<&str> = if !self.locations {
-            facing.endpoints.iter().map(String::as_str).collect()
-        } else {
+        let words: BTreeSet<&str> = if self.locations {
             facing
                 .endpoints
                 .iter()
@@ -25,6 +23,8 @@ impl Drawing<'_> {
                         .map(|(_, transport)| transport.as_str())
                 })
                 .collect()
+        } else {
+            facing.endpoints.iter().map(String::as_str).collect()
         };
         match words.len() {
             0 => "no transport reported".to_string(),

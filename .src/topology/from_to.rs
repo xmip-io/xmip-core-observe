@@ -149,9 +149,9 @@ impl Path<'_> {
     /// where its Subscriptions sent it.
     fn received(&self, node: &str, name: &str) -> Vec<Hop> {
         let location = format!("node/{node}/receive/{name}");
-        let routed: Vec<String> = self
+        let routed: Vec<&str> = self
             .links_out_of(&location)
-            .filter_map(|link| link.to.rsplit('/').next().map(str::to_string))
+            .filter_map(|link| link.to.rsplit('/').next())
             .collect();
         let mut hops = self.sending(node, &[name]);
         hops.push(hop("Receive Location", name, node));
@@ -176,7 +176,7 @@ impl Path<'_> {
                 .map(|location| hop("Receive Location", location, node)),
         );
         hops.push(hop("Subscription", name, node));
-        hops.extend(self.onward(node, &[name.to_string()]));
+        hops.extend(self.onward(node, &[name]));
         hops
     }
 
@@ -300,12 +300,12 @@ impl Path<'_> {
     /// Where the Subscriptions `routed` on `node` sent what they took: the
     /// Storage node, each Send Port they reach on the node that sends it,
     /// and the Party each delivers to.
-    fn onward(&self, node: &str, routed: &[String]) -> Vec<Hop> {
+    fn onward(&self, node: &str, routed: &[&str]) -> Vec<Hop> {
         let ports: BTreeSet<&str> = self
             .snapshot
             .subscriptions()
             .filter(|one| Scope::new(&one.node).node() == Some(node))
-            .filter(|one| routed.contains(&one.name))
+            .filter(|one| routed.contains(&one.name.as_str()))
             .flat_map(|one| one.send_ports.iter().map(String::as_str))
             .collect();
         if ports.is_empty() {
@@ -358,7 +358,7 @@ fn hop(kind: &'static str, name: &str, node: &str) -> Hop {
 
 /// `hops` with each hop once, in the order first met.
 fn dedup(hops: Vec<Hop>) -> Vec<Hop> {
-    let mut kept: Vec<Hop> = Vec::new();
+    let mut kept: Vec<Hop> = Vec::with_capacity(hops.len());
     for one in hops {
         if !kept.contains(&one) {
             kept.push(one);

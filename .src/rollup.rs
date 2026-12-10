@@ -36,7 +36,11 @@ pub fn nodes(snapshot: &Snapshot, root: &str, count: usize, now: i64) -> HealthR
             record.severity.saturating_sub(1),
             format!(
                 "{count} nodes, {fine} of {leaves} leaves fine; worst {}: {}",
-                record.scope.trim_start_matches(&format!("{nodes}/")),
+                record
+                    .scope
+                    .strip_prefix(nodes.as_str())
+                    .and_then(|beneath| beneath.strip_prefix('/'))
+                    .unwrap_or(&record.scope),
                 record.evidence
             ),
         ),

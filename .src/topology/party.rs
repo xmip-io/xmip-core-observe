@@ -178,15 +178,15 @@ pub fn facing(
     (transports, delivered): (&EndpointNames, &EndpointNames),
     topology: &mut Topology,
 ) {
-    let mut named: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut by_party: Vec<(&str, Vec<String>)> = Vec::new();
     for (endpoint, party) in delivered {
-        match named.iter_mut().find(|(one, _)| one == party) {
+        match by_party.iter_mut().find(|(one, _)| one == party) {
             Some((_, over)) => over.push(endpoint.clone()),
-            None => named.push((party.as_str(), vec![endpoint.clone()])),
+            None => by_party.push((party.as_str(), vec![endpoint.clone()])),
         }
     }
     let side = Side::Receiving;
-    for (party, over) in &named {
+    for (party, over) in &by_party {
         let drawing = Drawing {
             snapshot,
             root,

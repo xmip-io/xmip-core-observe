@@ -104,6 +104,18 @@ fn the_reference_environment_stands_as_its_map() {
             && (standby.x - 0.7).abs() < 1e-9,
         "the primary and its standby halve the row: {primary:?} {standby:?}"
     );
+    let expected = processing.len() * (receiving.len() + sending.len());
+    assert_eq!(
+        handed_over(&topology, &places),
+        expected,
+        "each receiving and sending node to the work-processing node"
+    );
+}
+
+/// How many of `topology`'s links, standing at `places`, hand work over:
+/// each stage to stage, receiving to work processing to sending, and no
+/// link into Storage but a copy or the operation band's.
+fn handed_over(topology: &Topology, places: &BTreeMap<String, Place>) -> usize {
     let band = |id: &str| places.get(id).map(|place| (place.band, place.column));
     let mut handed = 0;
     for link in &topology.links {
@@ -141,9 +153,5 @@ fn the_reference_environment_stands_as_its_map() {
             link.id
         );
     }
-    let along = processing.len() * (receiving.len() + sending.len());
-    assert_eq!(
-        handed, along,
-        "each receiving and sending node to the work-processing node"
-    );
+    handed
 }

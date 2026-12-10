@@ -45,9 +45,12 @@ pub fn declared<'a>(
     record_scope: &'a str,
     evidence: &str,
 ) -> Option<(&'a str, Result<Capability, String>)> {
-    let parts: Vec<&str> = Scope::new(record_scope).segments().collect();
-    match parts.as_slice() {
-        [.., node, leaf] if *leaf == LEAF => Some((*node, Capability::from_evidence(evidence))),
+    // The last two segments, read in one pass and never collected.
+    let (node, leaf) = Scope::new(record_scope)
+        .segments()
+        .fold((None, None), |(_, last), segment| (last, Some(segment)));
+    match (node, leaf) {
+        (Some(node), Some(LEAF)) => Some((node, Capability::from_evidence(evidence))),
         _ => None,
     }
 }

@@ -109,7 +109,8 @@ fn drawing() -> (Topology, Snapshot) {
         ("receive", "Orders from Party-A", receives),
         ("send", "Invoices to Party-B", sends),
     ];
-    for n in 0..NODES {
+    // Each node's figures grow with its place: `base` is `n` as a count.
+    for (n, base) in (0..NODES).zip(0_u64..) {
         let (id, scope) = (format!("node/{name}{n}"), format!("{root}/node/{name}{n}"));
         nodes.push(thing(id.clone(), "cluster", NodeKind::Node, scope.clone()));
         for stage in Stage::ALL {
@@ -129,13 +130,13 @@ fn drawing() -> (Topology, Snapshot) {
                 within,
             ));
         }
-        for part in 0..5 {
+        for part in 0..5_u64 {
             for (leaf, counted) in [
                 (receives, Counted::Streams),
                 (receives, Counted::Bytes),
                 (sends, Counted::Messages),
             ] {
-                let value = u64::try_from(n * part).expect("small");
+                let value = base * part;
                 snapshot.record_count(count(format!("{scope}/{leaf}/{part}"), counted, value));
             }
         }

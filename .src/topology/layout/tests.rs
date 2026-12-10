@@ -76,8 +76,8 @@ fn drawn(of: &[Member], named: usize) -> Topology {
     if named == 0 {
         party::facing(&snapshot, &root, &ordered, (&[], &[]), &mut topology);
     } else {
-        let names: Vec<String> = (1..=named).map(|at| format!("party-{at}")).collect();
-        let parties: Vec<Party<'_>> = names
+        let called: Vec<String> = (1..=named).map(|at| format!("party-{at}")).collect();
+        let parties: Vec<Party<'_>> = called
             .iter()
             .map(|name| Party {
                 name,
@@ -177,8 +177,7 @@ fn swapped_roles_swap_places_and_the_listed_order_stacks_storage() {
     let pick = |role: NodeRole| {
         of.iter()
             .find(|member| member.declares(role))
-            .map(|member| member.node.clone())
-            .unwrap_or_default()
+            .map_or_default(|member| member.node.clone())
     };
     let (receiving, sending) = (pick(NodeRole::Receiving), pick(NodeRole::Sending));
     let swapped: Vec<Member> = of
@@ -344,8 +343,7 @@ fn a_drill_lays_out_receive_work_process_and_send_in_path_order() {
     let whole = of
         .iter()
         .find(|member| member.serves_every_stage())
-        .map(|member| format!("node/{}", member.node))
-        .unwrap_or_default();
+        .map_or_default(|member| format!("node/{}", member.node));
     let inside = layout(&drawn(&of, 0), &whole, &[]);
     let order: Vec<(&str, Column)> = {
         let mut sorted: Vec<&Place> = inside.iter().collect();

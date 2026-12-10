@@ -12,9 +12,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::pause_state::PauseState;
+use crate::word;
 
-/// One Event subscription, as published.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// One Event subscription, as published: a publication writes it as it is,
+/// its state as its word, and reads a field it leaves out as empty — a
+/// state as paused ([`PauseState::read`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EventSubscription {
     /// The node whose hub holds it: `xmip:///<cluster>/node/<name>`.
     pub node: String,
@@ -33,6 +37,7 @@ pub struct EventSubscription {
     pub scope: String,
     /// Paused: the queue keeps filling up to its capacity and nothing is
     /// handed over until it is resumed.
+    #[serde(default = "word::unknown", with = "word")]
     pub state: PauseState,
     /// Events waiting in its queue.
     pub queued: u64,
@@ -46,81 +51,17 @@ pub struct EventSubscription {
     pub since_unix_nanos: i64,
 }
 
-/// An Event subscription as a publication writes it.
-#[derive(Serialize, Deserialize)]
-pub(crate) struct EventSubscriptionDocument {
-    #[serde(default)]
-    node: String,
-    #[serde(default)]
-    id: u64,
-    #[serde(default)]
-    subscriber: String,
-    #[serde(default)]
-    party: String,
-    #[serde(default)]
-    action: String,
-    #[serde(default)]
-    scope: String,
-    #[serde(default)]
-    state: String,
-    #[serde(default)]
-    queued: u64,
-    #[serde(default)]
-    capacity: u64,
-    #[serde(default)]
-    delivered: u64,
-    #[serde(default)]
-    missed: u64,
-    #[serde(default)]
-    since_unix_nanos: i64,
-}
-
-impl EventSubscriptionDocument {
-    pub(crate) fn of(subscription: &EventSubscription) -> Self {
-        Self {
-            node: subscription.node.clone(),
-            id: subscription.id,
-            subscriber: subscription.subscriber.clone(),
-            party: subscription.party.clone(),
-            action: subscription.action.clone(),
-            scope: subscription.scope.clone(),
-            state: subscription.state.word().to_string(),
-            queued: subscription.queued,
-            capacity: subscription.capacity,
-            delivered: subscription.delivered,
-            missed: subscription.missed,
-            since_unix_nanos: subscription.since_unix_nanos,
-        }
-    }
-
-    pub(crate) fn into_event_subscription(self) -> EventSubscription {
-        EventSubscription {
-            node: self.node,
-            id: self.id,
-            subscriber: self.subscriber,
-            party: self.party,
-            action: self.action,
-            scope: self.scope,
-            state: PauseState::read(&self.state),
-            queued: self.queued,
-            capacity: self.capacity,
-            delivered: self.delivered,
-            missed: self.missed,
-            since_unix_nanos: self.since_unix_nanos,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_state_no_one_is_called_reads_as_held() {
-        let document = EventSubscriptionDocument {
-            state: "sulking".to_string(),
-            ..EventSubscriptionDocument::of(&EventSubscription::default())
-        };
-        assert_eq!(document.into_event_subscription().state, PauseState::Paused);
+        for text in ["state = \"sulking\"", ""] {
+            let read: EventSubscription = toml::from_str(text).expect("reads");
+            assert_eq!(read.state, PauseState::Paused, "{text}");
+        }
+        let written = toml::to_string(&EventSubscription::default()).expect("writes");
+        assert!(written.contains("state = \"active\""), "{written}");
     }
 }

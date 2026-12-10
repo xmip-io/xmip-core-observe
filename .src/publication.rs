@@ -28,24 +28,23 @@
 //! knows; a topology word falls back as [`crate::topology`] says. A file that
 //! is not this shape at all is refused whole.
 
+mod document;
+
 use std::io;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
-
-use crate::counted::Counted;
 use crate::crossing::Crossing;
 use crate::dead_message::DeadMessage;
-use crate::event_subscription::{EventSubscription, EventSubscriptionDocument};
+use crate::event_subscription::EventSubscription;
 use crate::failed_message::FailedMessages;
-use crate::health::Health;
 use crate::naming::Naming;
 use crate::run::Run;
 use crate::snapshot::{Count, HealthRecord, Snapshot};
-use crate::subscription::{Subscription, SubscriptionDocument};
+use crate::subscription::Subscription;
 use crate::topology::Topology;
-use crate::unheard::{Unheard, UnheardDocument};
+use crate::unheard::Unheard;
 use crate::work_process_instance::WorkProcessInstances;
+use document::{Document, View};
 
 /// One publication, read or about to be written.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -132,57 +131,30 @@ impl Publication {
         self
     }
 
-    /// The publication as the TOML its readers read. A count at `node`
-    /// itself is written without a scope, as a roll's sums always were.
-    #[must_use]
-    pub fn to_toml(&self) -> String {
-        let document = Document {
-            source: self.source.clone(),
-            node: self.node.clone(),
-            records: self.records.iter().map(RecordDocument::of).collect(),
-            counts: self
-                .counts
-                .iter()
-                .map(|count| CountDocument {
-                    counted: count.counted.word().to_string(),
-                    value: count.value,
-                    scope: if count.scope == self.node {
-                        String::new()
-                    } else {
-                        count.scope.clone()
-                    },
-                })
-                .collect(),
-            subscriptions: self
-                .subscriptions
-                .iter()
-                .map(SubscriptionDocument::of)
-                .collect(),
-            event_subscriptions: self
-                .event_subscriptions
-                .iter()
-                .map(EventSubscriptionDocument::of)
-                .collect(),
-            unheard: self.unheard.iter().map(UnheardDocument::of).collect(),
-            dead_messages: self.dead_messages.clone(),
-            failed_messages: self.failed_messages.clone(),
-            work_process_instances: self.work_process_instances.clone(),
-            crossings: self.crossings.clone(),
-            cluster: self.naming.clone(),
-            run: self.run.clone(),
-            topology: self.topology.clone(),
-        };
-        toml::to_string(&document).unwrap_or_default()
-    }
-
-    /// The publication written to `path` as [`Publication::to_toml`] says
-    /// it, whole or not at all ([`write_atomic`]).
+    /// The publication as the TOML its readers read, written from what it
+    /// holds where it lies, nothing copied first. A count at `node` itself
+    /// is written without a scope, as a roll's sums always were.
     ///
     /// # Errors
     ///
-    /// As [`write_atomic`]'s.
+    /// Where what it holds cannot be written as TOML, in the writer's words.
+    /// Until 2026-12-09 such a publication was written as nothing at all,
+    /// and [`Publication::write`] put an empty file where the last good one
+    /// was.
+    pub fn to_toml(&self) -> Result<String, String> {
+        toml::to_string(&View::of(self)).map_err(|error| error.to_string())
+    }
+
+    /// The publication written to `path` as [`Publication::to_toml`] says
+    /// it, whole or not at all ([`write_atomic`]); the last good file stays
+    /// where it cannot be said.
+    ///
+    /// # Errors
+    ///
+    /// As [`Publication::to_toml`]'s, and as [`write_atomic`]'s.
     pub fn write(&self, path: &Path) -> io::Result<()> {
-        write_atomic(path, &self.to_toml())
+        let text = self.to_toml().map_err(io::Error::other)?;
+        write_atomic(path, &text)
     }
 
     /// A publication read back from its TOML. Counts are dated by the newest
@@ -192,106 +164,62 @@ impl Publication {
     ///
     /// When the text is not TOML of this shape, in the parser's words.
     pub fn read(text: &str) -> Result<Self, String> {
-        let document: Document = toml::from_str(text).map_err(|error| error.to_string())?;
-        let newest = document
-            .records
-            .iter()
-            .map(|record| record.observed_unix_nanos)
-            .max()
-            .unwrap_or(0);
-        let node = document.node;
-        let counts = document
-            .counts
-            .into_iter()
-            .filter_map(|count| {
-                Some(Count {
-                    scope: if count.scope.is_empty() {
-                        node.clone()
-                    } else {
-                        count.scope
-                    },
-                    counted: Counted::named(&count.counted)?,
-                    value: count.value,
-                    window_start_unix_nanos: newest,
-                    window_end_unix_nanos: newest,
-                    observed_unix_nanos: newest,
-                })
-            })
-            .collect();
-        let topology = document.topology.map(|mut topology| {
-            for drawn in &mut topology.nodes {
-                if drawn.label.is_empty() {
-                    drawn.label.clone_from(&drawn.id);
-                }
-            }
-            topology
-        });
-
-        Ok(Self {
-            source: document.source,
-            node,
-            records: document
-                .records
-                .into_iter()
-                .map(RecordDocument::into_record)
-                .collect(),
-            counts,
-            subscriptions: document
-                .subscriptions
-                .into_iter()
-                .map(SubscriptionDocument::into_subscription)
-                .collect(),
-            event_subscriptions: document
-                .event_subscriptions
-                .into_iter()
-                .map(EventSubscriptionDocument::into_event_subscription)
-                .collect(),
-            unheard: document
-                .unheard
-                .into_iter()
-                .map(UnheardDocument::into_unheard)
-                .collect(),
-            dead_messages: document.dead_messages,
-            failed_messages: document.failed_messages,
-            work_process_instances: document.work_process_instances,
-            crossings: document.crossings,
-            naming: document.cluster.filter(Naming::said),
-            run: document.run,
-            topology,
-        })
+        toml::from_str::<Document>(text)
+            .map(Document::into_publication)
+            .map_err(|error| error.to_string())
     }
 
     /// The records and counts as a snapshot, for a publisher assembling
-    /// several.
+    /// several and keeping the publication: each is copied once, into the
+    /// snapshot ([`Publication::into_snapshot`]).
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
+        Self {
+            records: self.records.clone(),
+            counts: self.counts.clone(),
+            subscriptions: self.subscriptions.clone(),
+            event_subscriptions: self.event_subscriptions.clone(),
+            unheard: self.unheard.clone(),
+            dead_messages: self.dead_messages.clone(),
+            failed_messages: self.failed_messages.clone(),
+            work_process_instances: self.work_process_instances.clone(),
+            crossings: self.crossings.clone(),
+            ..Self::default()
+        }
+        .into_snapshot()
+    }
+
+    /// The records and counts as a snapshot, each moved into it: for a
+    /// publisher assembling several that is done with the publication.
+    #[must_use]
+    pub fn into_snapshot(self) -> Snapshot {
         let mut snapshot = Snapshot::new();
-        for record in &self.records {
-            snapshot.record_health(record.clone());
+        for record in self.records {
+            snapshot.record_health(record);
         }
-        for count in &self.counts {
-            snapshot.record_count(count.clone());
+        for count in self.counts {
+            snapshot.record_count(count);
         }
-        for subscription in &self.subscriptions {
-            snapshot.record_subscription(subscription.clone());
+        for subscription in self.subscriptions {
+            snapshot.record_subscription(subscription);
         }
-        for subscription in &self.event_subscriptions {
-            snapshot.record_event_subscription(subscription.clone());
+        for subscription in self.event_subscriptions {
+            snapshot.record_event_subscription(subscription);
         }
-        for unheard in &self.unheard {
-            snapshot.record_unheard(unheard.clone());
+        for unheard in self.unheard {
+            snapshot.record_unheard(unheard);
         }
-        for dead in &self.dead_messages {
-            snapshot.record_dead_message(dead.clone());
+        for dead in self.dead_messages {
+            snapshot.record_dead_message(dead);
         }
-        for failed in &self.failed_messages {
-            snapshot.record_failed_messages(failed.clone());
+        for failed in self.failed_messages {
+            snapshot.record_failed_messages(failed);
         }
-        for instances in &self.work_process_instances {
-            snapshot.record_work_process_instances(instances.clone());
+        for instances in self.work_process_instances {
+            snapshot.record_work_process_instances(instances);
         }
-        for crossing in &self.crossings {
-            snapshot.record_crossing(crossing.clone());
+        for crossing in self.crossings {
+            snapshot.record_crossing(crossing);
         }
         snapshot
     }
@@ -300,91 +228,11 @@ impl Publication {
 mod atomic;
 pub use atomic::write_atomic;
 
-pub(crate) mod mood;
-
-/// The file, as it lies.
-#[derive(Serialize, Deserialize)]
-struct Document {
-    #[serde(default)]
-    source: String,
-    #[serde(default)]
-    node: String,
-    #[serde(default)]
-    records: Vec<RecordDocument>,
-    #[serde(default)]
-    counts: Vec<CountDocument>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    subscriptions: Vec<SubscriptionDocument>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    event_subscriptions: Vec<EventSubscriptionDocument>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    unheard: Vec<UnheardDocument>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    dead_messages: Vec<DeadMessage>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    failed_messages: Vec<FailedMessages>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    work_process_instances: Vec<WorkProcessInstances>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    crossings: Vec<Crossing>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    cluster: Option<Naming>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    run: Option<Run>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    topology: Option<Topology>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct RecordDocument {
-    #[serde(default)]
-    scope: String,
-    #[serde(default = "mood::unknown", with = "mood")]
-    state: Health,
-    #[serde(default)]
-    severity: u8,
-    #[serde(default)]
-    evidence: String,
-    #[serde(default)]
-    observed_unix_nanos: i64,
-}
-
-impl RecordDocument {
-    fn of(record: &HealthRecord) -> Self {
-        Self {
-            scope: record.scope.clone(),
-            state: record.health,
-            severity: record.severity,
-            evidence: record.evidence.clone(),
-            observed_unix_nanos: record.observed_unix_nanos,
-        }
-    }
-
-    fn into_record(self) -> HealthRecord {
-        HealthRecord {
-            scope: self.scope,
-            health: self.state,
-            severity: self.severity,
-            evidence: self.evidence,
-            observed_unix_nanos: self.observed_unix_nanos,
-        }
-    }
-}
-
-#[derive(Serialize, Deserialize)]
-struct CountDocument {
-    counted: String,
-    #[serde(default)]
-    value: u64,
-    /// Where the count was recorded; empty for a count at the publication's
-    /// own scope.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    scope: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::counted::Counted;
+    use crate::health::Health;
     use crate::topology::{NodeKind, TopologyNode};
     use configure::fixture::test_cluster;
 
@@ -434,7 +282,9 @@ mod tests {
         let node = node();
         let mut summed = published();
         summed.record_count(count(&node, Counted::Bytes, 40));
-        let text = Publication::whole("System Tests", &node, &summed).to_toml();
+        let text = Publication::whole("System Tests", &node, &summed)
+            .to_toml()
+            .expect("writes");
         assert!(text.contains("state = \"done\""), "{text}");
         assert!(text.contains("counted = \"streams\""), "{text}");
         assert!(!text.contains(&format!("scope = \"{node}\"")), "{text}");
@@ -454,9 +304,10 @@ mod tests {
     #[test]
     fn a_nodes_own_file_keeps_each_count_where_it_was_recorded() {
         let (node, written) = (node(), published());
-        let read =
-            Publication::read(&Publication::whole("n", &node, &written).to_toml()).expect("reads");
-        let snapshot = read.snapshot();
+        let text = Publication::whole("n", &node, &written)
+            .to_toml()
+            .expect("writes");
+        let snapshot = Publication::read(&text).expect("reads").into_snapshot();
         let send = format!("{node}/SendPort");
 
         assert_eq!(snapshot.health(&node), written.health(&node));
@@ -521,7 +372,9 @@ mod tests {
         snapshot.record_event_subscription(held.clone());
         snapshot.record_event_subscription(held.clone());
         snapshot.record_subscription(routed.clone());
-        let text = Publication::whole("roll", &cluster.scope(), &snapshot).to_toml();
+        let text = Publication::whole("roll", &cluster.scope(), &snapshot)
+            .to_toml()
+            .expect("writes");
         assert!(text.contains("[[event_subscriptions]]"), "{text}");
         assert!(
             text.contains("[[subscriptions]]") && text.contains("held = 4"),
@@ -533,7 +386,9 @@ mod tests {
         assert_eq!(read.subscriptions, vec![routed]);
         assert_eq!(read.snapshot().event_subscriptions().count(), 1);
         assert_eq!(read.snapshot().subscriptions().count(), 1);
-        let bare = Publication::whole("n", &node(), &Snapshot::new()).to_toml();
+        let bare = Publication::whole("n", &node(), &Snapshot::new())
+            .to_toml()
+            .expect("writes");
         assert!(!bare.contains("subscriptions"), "{bare}");
     }
 
@@ -546,10 +401,10 @@ mod tests {
         written.write(&path).expect("written");
 
         let text = std::fs::read_to_string(&path).expect("read");
-        assert_eq!(text, written.to_toml());
+        assert_eq!(text, written.to_toml().expect("writes"));
         assert_eq!(
             Publication::read(&text).map(|read| read.node),
-            Ok(written.node.clone())
+            Ok(written.node)
         );
         let beside: Vec<_> = std::fs::read_dir(&folder).expect("listed").collect();
         assert_eq!(beside.len(), 1, "no temporary file is left behind");
@@ -564,7 +419,8 @@ mod tests {
         };
         let text = Publication::whole("roll", &cluster.scope(), &Snapshot::new())
             .with_naming(Some(naming.clone()))
-            .to_toml();
+            .to_toml()
+            .expect("writes");
         assert!(
             text.contains("[cluster]") && text.contains("short_name = \"Ab\""),
             "{text}"
@@ -576,7 +432,8 @@ mod tests {
 
         let silent = Publication::whole("n", &node(), &Snapshot::new())
             .with_naming(Some(Naming::default()))
-            .to_toml();
+            .to_toml()
+            .expect("writes");
         assert!(!silent.contains("[cluster]"), "{silent}");
         assert_eq!(Publication::read(&silent).expect("reads").naming, None);
     }
@@ -614,7 +471,8 @@ mod tests {
         let text = Publication::whole("roll", &cluster.scope(), &Snapshot::new())
             .with_run(Some(run.clone()))
             .with_topology(Some(topology))
-            .to_toml();
+            .to_toml()
+            .expect("writes");
         assert!(
             text.contains("[run]") && text.contains("[[topology.nodes]]"),
             "{text}"

@@ -17,9 +17,10 @@ mod stored;
 
 pub use beneath::Beneath;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use kept::{Counting, Kept};
+use kept::{ByKey, Counting, Kept};
+use serde::{Deserialize, Serialize};
 
 use crate::counted::Counted;
 use crate::crossing::Crossing;
@@ -29,6 +30,7 @@ use crate::failed_message::FailedMessages;
 use crate::health::{Health, Standing};
 use crate::subscription::Subscription;
 use crate::unheard::Unheard;
+use crate::word;
 use crate::work_process_instance::WorkProcessInstances;
 use node::Scope;
 
@@ -38,16 +40,22 @@ use node::Scope;
 pub const PAUSED_SEVERITY: u8 = 30;
 
 /// One scope's health, how far from healthy it is, the one line that explains
-/// it, and when it was seen.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// it, and when it was seen. A publication writes it as it is, its mood as
+/// `state` (`crate::publication`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HealthRecord {
+    #[serde(default)]
     pub scope: String,
+    #[serde(rename = "state", default = "word::unknown", with = "word")]
     pub health: Health,
     /// 0 to 100, shading the mood within itself. 0 is the mildest; 100 is as bad
     /// as that mood gets. The mood alone cannot say whether one worth a look now
     /// or tonight — the number does.
+    #[serde(default)]
     pub severity: u8,
+    #[serde(default)]
     pub evidence: String,
+    #[serde(default)]
     pub observed_unix_nanos: i64,
 }
 
@@ -86,28 +94,25 @@ pub struct Snapshot {
     paused: BTreeSet<Kept>,
     /// The Event subscriptions each node's hub holds, by node and number
     /// (ADR-0065, amendment 2026-09-29).
-    event_subscriptions: BTreeMap<(String, u64), EventSubscription>,
+    event_subscriptions: BTreeSet<ByKey<EventSubscription>>,
     /// The Subscriptions each node routes by, by node and name (ADR-0013,
     /// amendment 2026-09-30).
-    subscriptions: BTreeMap<(String, String), Subscription>,
+    subscriptions: BTreeSet<ByKey<Subscription>>,
     /// The members each node does not hear now, by node and member
     /// (ADR-0065, amendment 2026-10-02).
-    unheard: BTreeMap<(String, String), Unheard>,
+    unheard: BTreeSet<ByKey<Unheard>>,
     /// What each node's Dead Message Queue keeps, by node and place
     /// (ADR-0052, amendment 2026-10-01).
-    dead_messages: BTreeMap<(String, u64), DeadMessage>,
+    dead_messages: BTreeSet<ByKey<DeadMessage>>,
     /// The Messages that failed at each node's Send Port, by node and Port
     /// (`runtime-model.md` section 13).
-    failed_messages: BTreeMap<(String, String), FailedMessages>,
+    failed_messages: BTreeSet<ByKey<FailedMessages>>,
     /// Each node's Instances, by node, kind and Definition: its Work
     /// Processes', its Receive Locations' and its Send Locations'.
-    work_process_instances: BTreeMap<
-        (String, crate::work_process_instance::InstanceKind, String),
-        WorkProcessInstances,
-    >,
+    work_process_instances: BTreeSet<ByKey<WorkProcessInstances>>,
     /// The crossings each node attempted, by node, direction, protocol,
     /// place and peer (ADR-0072, amendment 2026-12-08).
-    crossings: BTreeMap<(String, String, String, String, String), Crossing>,
+    crossings: BTreeSet<ByKey<Crossing>>,
 }
 
 impl Snapshot {
@@ -153,45 +158,40 @@ impl Snapshot {
     /// Record one Event subscription a node's hub holds. Replaces what was
     /// there for that node and number.
     pub fn record_event_subscription(&mut self, subscription: EventSubscription) {
-        self.event_subscriptions
-            .insert((subscription.node.clone(), subscription.id), subscription);
+        self.event_subscriptions.replace(ByKey(subscription));
     }
 
     /// Every Event subscription in the snapshot, by node and number.
     pub fn event_subscriptions(&self) -> impl Iterator<Item = &EventSubscription> {
-        self.event_subscriptions.values()
+        self.event_subscriptions.iter().map(|kept| &kept.0)
     }
 
     /// Record one member a node does not hear now. Replaces what was there
     /// for that node and member.
     pub fn record_unheard(&mut self, unheard: Unheard) {
-        self.unheard
-            .insert((unheard.by.clone(), unheard.node.clone()), unheard);
+        self.unheard.replace(ByKey(unheard));
     }
 
     /// Forget what `by` did not hear: a node records what it does not hear
     /// now anew each time it publishes.
     pub fn clear_unheard(&mut self, by: &str) {
-        self.unheard.retain(|(node, _), _| node != by);
+        self.unheard.retain(|kept| kept.0.by != by);
     }
 
     /// Every member a node does not hear, by node and member.
     pub fn unheard(&self) -> impl Iterator<Item = &Unheard> {
-        self.unheard.values()
+        self.unheard.iter().map(|kept| &kept.0)
     }
 
     /// Record one Subscription a node routes by. Replaces what was there for
     /// that node and name.
     pub fn record_subscription(&mut self, subscription: Subscription) {
-        self.subscriptions.insert(
-            (subscription.node.clone(), subscription.name.clone()),
-            subscription,
-        );
+        self.subscriptions.replace(ByKey(subscription));
     }
 
     /// Every Subscription in the snapshot, by node and name.
     pub fn subscriptions(&self) -> impl Iterator<Item = &Subscription> {
-        self.subscriptions.values()
+        self.subscriptions.iter().map(|kept| &kept.0)
     }
 
     /// Copy every table of `from` into this snapshot — its health, counts,
@@ -215,13 +215,13 @@ impl Snapshot {
                 self.paused.insert(before.clone());
             }
         }
-        for subscription in from.event_subscriptions.values() {
+        for subscription in from.event_subscriptions() {
             self.record_event_subscription(subscription.clone());
         }
-        for subscription in from.subscriptions.values() {
+        for subscription in from.subscriptions() {
             self.record_subscription(subscription.clone());
         }
-        for unheard in from.unheard.values() {
+        for unheard in from.unheard() {
             self.record_unheard(unheard.clone());
         }
         self.merge_stored(from);
@@ -244,6 +244,17 @@ impl Snapshot {
         found
     }
 
+    /// The worst record at or beneath a scope — the first [`Snapshot::health`]
+    /// gives — read where it lies, nothing copied; `None` when nothing is
+    /// recorded there.
+    #[must_use]
+    pub fn worst_record(&self, scope: &str) -> Option<&HealthRecord> {
+        let scope = Scope::new(scope);
+        self.health_records()
+            .filter(|record| scope.contains(Scope::new(&record.scope)))
+            .min_by(|a, b| a.standing().cmp(&b.standing()))
+    }
+
     /// The rolled-up health at or beneath a scope, or `None` when nothing is
     /// recorded there.
     ///
@@ -255,7 +266,7 @@ impl Snapshot {
     /// scopes to it. `Fine` up the tree still means every leaf beneath is `Fine`.
     #[must_use]
     pub fn worst(&self, scope: &str) -> Option<Health> {
-        let record = self.health(scope).into_iter().next()?;
+        let record = self.worst_record(scope)?;
         if Scope::new(&record.scope) == Scope::new(scope) {
             Some(record.health)
         } else {
@@ -475,10 +486,10 @@ mod tests {
             count: 2,
             ..FailedMessages::default()
         });
-        from.record_work_process_instances(crate::WorkProcessInstances {
+        from.record_work_process_instances(WorkProcessInstances {
             node: node.clone(),
             work_process: "Order in parts".into(),
-            ..crate::WorkProcessInstances::default()
+            ..WorkProcessInstances::default()
         });
         from.record_unheard(Unheard {
             by: node.clone(),
@@ -486,7 +497,7 @@ mod tests {
             ..Unheard::default()
         });
         from.record_subscription(Subscription {
-            node: node.clone(),
+            node,
             name: "Invoices".into(),
             ..Subscription::default()
         });

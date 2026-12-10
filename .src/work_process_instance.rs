@@ -31,6 +31,8 @@
 //! operator asks where it went (the owner, 2026-12-08: *more like Receive,
 //! Send (location) and then guid*).
 
+#![expect(clippy::doc_markdown, reason = "BizTalk is a product's name, not code")]
+
 use node::ArtifactKind;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

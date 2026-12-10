@@ -23,10 +23,13 @@ use crate::snapshot::{Count, HealthRecord, Snapshot};
 pub const DEFAULT_SERIES_CAPACITY: usize = 4096;
 
 /// A bounded series of observation over time, per scope.
+#[derive(Debug)]
 pub struct History {
     capacity: usize,
     health: BTreeMap<String, VecDeque<HealthRecord>>,
-    counts: BTreeMap<(String, Counted), VecDeque<Count>>,
+    /// Each scope's series, by the kind they count: a scope is looked up
+    /// by its borrowed text, never copied to make a key.
+    counts: BTreeMap<String, BTreeMap<Counted, VecDeque<Count>>>,
 }
 
 impl History {
@@ -44,22 +47,28 @@ impl History {
     /// Append everything a snapshot holds to its series, dropping the oldest
     /// point of any series that is now over capacity. Call it once per tick.
     pub fn record(&mut self, snapshot: &Snapshot) {
+        let capacity = self.capacity;
         for record in snapshot.health_records() {
-            push(
-                self.health.entry(record.scope.clone()).or_default(),
-                record.clone(),
-                self.capacity,
-            );
+            if let Some(series) = self.health.get_mut(record.scope.as_str()) {
+                push(series, record.clone(), capacity);
+            } else {
+                let series = VecDeque::from([record.clone()]);
+                self.health.insert(record.scope.clone(), series);
+            }
         }
 
         for count in snapshot.all_counts() {
-            push(
-                self.counts
-                    .entry((count.scope.clone(), count.counted))
-                    .or_default(),
-                count.clone(),
-                self.capacity,
-            );
+            if let Some(kinds) = self.counts.get_mut(count.scope.as_str()) {
+                push(
+                    kinds.entry(count.counted).or_default(),
+                    count.clone(),
+                    capacity,
+                );
+            } else {
+                let series = VecDeque::from([count.clone()]);
+                let kinds = BTreeMap::from([(count.counted, series)]);
+                self.counts.insert(count.scope.clone(), kinds);
+            }
         }
     }
 
@@ -68,27 +77,16 @@ impl History {
     pub fn health_series(&self, scope: &str) -> Vec<HealthRecord> {
         self.health
             .get(scope)
-            .map(|series| series.iter().cloned().collect())
-            .unwrap_or_default()
+            .map_or_default(|series| series.iter().cloned().collect())
     }
 
     /// One scope's throughput of one kind over time, oldest first.
     #[must_use]
     pub fn count_series(&self, scope: &str, counted: Counted) -> Vec<Count> {
         self.counts
-            .get(&(scope.to_string(), counted))
-            .map(|series| series.iter().cloned().collect())
-            .unwrap_or_default()
-    }
-
-    /// One scope's health at or after `since_unix_nanos`, oldest first. The
-    /// range a surface asks for when it shows a window rather than everything.
-    #[must_use]
-    pub fn health_since(&self, scope: &str, since_unix_nanos: i64) -> Vec<HealthRecord> {
-        self.health_series(scope)
-            .into_iter()
-            .filter(|record| record.observed_unix_nanos >= since_unix_nanos)
-            .collect()
+            .get(scope)
+            .and_then(|kinds| kinds.get(&counted))
+            .map_or_default(|series| series.iter().cloned().collect())
     }
 }
 
@@ -178,22 +176,6 @@ mod tests {
         assert_eq!(series.len(), 2, "capacity is two");
         assert_eq!(series.first().map(|r| r.observed_unix_nanos), Some(3));
         assert_eq!(series.last().map(|r| r.observed_unix_nanos), Some(4));
-    }
-
-    #[test]
-    fn a_range_query_returns_only_points_at_or_after_the_bound() {
-        let mut history = History::default();
-        let b = at("SendPort/b");
-
-        for tick in 0..5 {
-            let mut snapshot = Snapshot::new();
-            snapshot.record_health(health(&b, Health::Fine, tick));
-            history.record(&snapshot);
-        }
-
-        let recent = history.health_since(&b, 3);
-        assert_eq!(recent.len(), 2);
-        assert!(recent.iter().all(|r| r.observed_unix_nanos >= 3));
     }
 
     #[test]

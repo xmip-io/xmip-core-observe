@@ -4,11 +4,12 @@
 //! are related*; *Related by its role in the cluster, not by name*; ADR-0052
 //! and ADR-0056, amendments 2026-11-13).
 //!
-//! | Relation | From → to, by role |
-//! | --- | --- |
-//! | hands work to | each member serving a stage → each serving the next, through Xmip Storage ([`handed_over`]) |
-//! | copies to | the configured primary → each later-listed Storage node |
-//! | operates, monitors | a member declaring either → every other member |
+//! Each relation, from → to, by role:
+//!
+//! - *hands work to*: each member serving a stage → each serving the next,
+//!   through Xmip Storage ([`handed_over`]);
+//! - *copies to*: the configured primary → each later-listed Storage node;
+//! - *operates*, *monitors*: a member declaring either → every other member.
 //!
 //! Xmip's work runs from stage to stage, receive to process to send, and
 //! the map draws it so: no line runs from a node into Storage (the owner,

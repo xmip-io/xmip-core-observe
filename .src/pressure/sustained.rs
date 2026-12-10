@@ -71,9 +71,16 @@ impl Sustained {
     /// (Unix nanoseconds): kept, and its mood.
     pub fn read(&mut self, scope: &str, unit: Unit, now: i64, pressure: Pressure) -> Mood {
         let window = nanos(self.limits.window);
-        let series = self.series.entry(scope.to_string()).or_default();
-        keep(series, window, now, pressure);
-        mood(series, unit, self.limits, now)
+        if let Some(series) = self.series.get_mut(scope) {
+            keep(series, window, now, pressure);
+            return mood(series, unit, self.limits, now);
+        }
+        // The scope is copied once, the first time it is read, never after.
+        let mut series = VecDeque::new();
+        keep(&mut series, window, now, pressure);
+        let read = mood(&series, unit, self.limits, now);
+        self.series.insert(scope.to_owned(), series);
+        read
     }
 }
 

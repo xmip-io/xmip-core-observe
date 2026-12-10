@@ -257,7 +257,7 @@ impl Plan {
 }
 
 /// `rise` over `nanos`, per second; none over no time.
-#[allow(clippy::cast_precision_loss)] // a rate is a figure to read, not a count
+#[expect(clippy::cast_precision_loss, reason = "a rate to read")]
 fn per_second(rise: u64, nanos: i64) -> Option<f64> {
     (nanos > 0).then(|| rise as f64 * 1e9 / nanos as f64)
 }
@@ -497,7 +497,7 @@ mod tests {
         let into = crate::topology::link_id(
             &format!("party/sending/node/{}", node()),
             &format!("node/{}/receive", node()),
-            crate::topology::Relation::Traffic,
+            Relation::Traffic,
         );
         let mut rates = Vec::new();
         for second in 0..=40 {
@@ -749,7 +749,7 @@ mod tests {
         let into = crate::topology::link_id(
             &format!("party/sending/node/{}", node()),
             &format!("node/{}/receive", node()),
-            crate::topology::Relation::Traffic,
+            Relation::Traffic,
         );
         for (second, received) in [(0, 0), (5, 10)] {
             let (mut topology, snapshot) = drawn(second, (received, 0, 0));

@@ -12,12 +12,12 @@ const PORT: &str = "Sales orders to ERP";
 
 fn linked(from: &str, to: &str, protocol: &str) -> TopologyLink {
     TopologyLink {
-        id: super::super::link_id(from, to, crate::topology::Relation::Traffic),
+        id: super::super::link_id(from, to, Relation::Traffic),
         from: from.to_string(),
         to: to.to_string(),
         pattern: Pattern::PublishConsume,
         origin: Origin::Observed,
-        relation: crate::topology::Relation::Traffic,
+        relation: Relation::Traffic,
         protocol: protocol.to_string(),
         state: Health::Fine,
         volume: 1,

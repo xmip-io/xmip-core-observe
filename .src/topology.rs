@@ -43,7 +43,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 use serde::{Deserialize, Serialize};
 
 use crate::health::Health;
-use crate::publication::mood;
+use crate::word;
 
 /// The id of the link `from` → `to`, related as `relation`: the one rule
 /// every link is named by, so a relation configured and the traffic observed
@@ -52,7 +52,7 @@ use crate::publication::mood;
 /// two (ADR-0052, amendment 2026-11-13).
 #[must_use]
 pub fn link_id(from: &str, to: &str, relation: Relation) -> String {
-    draw::joined(&[from, "→", to, " ", relation.word()])
+    [from, "→", to, " ", relation.word()].concat()
 }
 
 /// The nodes and links a publication carries under `[topology]`.
@@ -104,7 +104,7 @@ impl Topology {
         for (name, node) in drawings {
             let owned = |id: &str| draw::owns(name, id);
             for drawn in &node.nodes {
-                let at = nodes.find(&drawn.id, &self.nodes, |one| &one.id);
+                let at = nodes.find(&drawn.id, &self.nodes, |one| one.id.as_str());
                 match at.map(|at| &mut self.nodes[at]) {
                     Some(one) if owned(&drawn.id) => one.taken_from(drawn),
                     Some(_) => {}
@@ -115,25 +115,22 @@ impl Topology {
                 }
             }
             for drawn in &node.links {
-                let at = links.find(&drawn.id, &self.links, |one| &one.id);
-                match at.map(|at| &mut self.links[at]) {
-                    Some(one) => {
-                        let origin = one.origin.joined(drawn.origin);
-                        let observed = |link: &TopologyLink| link.origin != Origin::Configured;
-                        let theirs = if observed(drawn) == observed(one) {
-                            owned(&drawn.from) || owned(&drawn.to)
-                        } else {
-                            observed(drawn)
-                        };
-                        if theirs {
-                            one.taken_from(drawn);
-                        }
-                        one.origin = origin;
+                let at = links.find(&drawn.id, &self.links, |one| one.id.as_str());
+                if let Some(one) = at.map(|at| &mut self.links[at]) {
+                    let origin = one.origin.joined(drawn.origin);
+                    let observed = |link: &TopologyLink| link.origin != Origin::Configured;
+                    let theirs = if observed(drawn) == observed(one) {
+                        owned(&drawn.from) || owned(&drawn.to)
+                    } else {
+                        observed(drawn)
+                    };
+                    if theirs {
+                        one.taken_from(drawn);
                     }
-                    None => {
-                        links.pushed(&drawn.id, self.links.len());
-                        self.links.push(drawn.clone());
-                    }
+                    one.origin = origin;
+                } else {
+                    links.pushed(&drawn.id, self.links.len());
+                    self.links.push(drawn.clone());
                 }
             }
         }
@@ -143,7 +140,7 @@ impl Topology {
 /// Where each id first stands in a drawing's nodes or links, by a hash of
 /// the id, so indexing a drawing copies none of its ids. The hash is the
 /// index's own, [`Ids::hashed`], and the map takes it as its key's hash
-/// ([`Hashed`]): until 2026-11-14 each id was hashed twice by SipHash, a
+/// ([`Hashed`]): until 2026-11-14 each id was hashed twice by `SipHash`, a
 /// hash made to withstand a chosen key, which a drawing's own ids never are
 /// (ADR-0052, amendment 2026-11-14).
 struct Ids(HashMap<u64, usize, BuildHasherDefault<Hashed>>);
@@ -200,7 +197,7 @@ impl Ids {
 
     /// Where `id` first stands among `things`, each called by `id_of`; a
     /// hash two ids share is told apart by a pass over them.
-    fn find<T>(&self, id: &str, things: &[T], id_of: impl Fn(&T) -> &String) -> Option<usize> {
+    fn find<T>(&self, id: &str, things: &[T], id_of: impl Fn(&T) -> &str) -> Option<usize> {
         match self.0.get(&Self::hashed(id)) {
             Some(&at) if id_of(&things[at]) == id => Some(at),
             Some(_) => things.iter().position(|one| id_of(one) == id),
@@ -335,7 +332,7 @@ pub struct TopologyNode {
     pub kind: NodeKind,
     #[serde(default)]
     pub scope: String,
-    #[serde(default = "mood::unknown", with = "mood")]
+    #[serde(default = "word::unknown", with = "word")]
     pub state: Health,
     #[serde(default)]
     pub origin: Origin,
@@ -372,7 +369,7 @@ pub struct TopologyLink {
     pub relation: Relation,
     #[serde(default)]
     pub protocol: String,
-    #[serde(default = "mood::unknown", with = "mood")]
+    #[serde(default = "word::unknown", with = "word")]
     pub state: Health,
     #[serde(default)]
     pub volume: u64,

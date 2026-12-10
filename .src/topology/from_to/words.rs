@@ -1,6 +1,7 @@
 //! The hops of a path said in words: each hop as a person reads it, and the
 //! from, the to, the one line and the whole path every surface says
-//! (ADR-0052, amendments 2026-11-11 and 2026-12-09).
+//! (ADR-0052, amendments 2026-11-11 and 2026-12-09). Each is written once,
+//! straight into the text it is part of.
 
 use super::{FromTo, Hop, UNROUTED};
 
@@ -9,11 +10,32 @@ impl Hop {
     /// [TX2]`, `TX-Party 1 over file`.
     #[must_use]
     pub fn words(&self) -> String {
-        match (self.node.is_empty(), self.transport.is_empty()) {
-            (false, _) => format!("{} [{}]", self.name, self.node),
-            (true, false) => format!("{} over {}", self.name, self.transport),
-            (true, true) => self.name.clone(),
+        let mut words = String::new();
+        self.write_words(&mut words);
+        words
+    }
+
+    /// [`Hop::words`], appended to `out`.
+    fn write_words(&self, out: &mut String) {
+        out.push_str(&self.name);
+        if !self.node.is_empty() {
+            out.push_str(" [");
+            out.push_str(&self.node);
+            out.push(']');
+        } else if !self.transport.is_empty() {
+            out.push_str(" over ");
+            out.push_str(&self.transport);
         }
+    }
+}
+
+/// Each of `hops`' words, `between` each two, appended to `out`.
+fn write_joined<'h>(hops: impl Iterator<Item = &'h Hop>, between: &str, out: &mut String) {
+    for (at, hop) in hops.enumerate() {
+        if at > 0 {
+            out.push_str(between);
+        }
+        hop.write_words(out);
     }
 }
 
@@ -21,24 +43,25 @@ impl Hop {
 /// reached the same way — over a transport or not — as the to: a node's
 /// own hop is never its to.
 pub(super) fn said(hops: Vec<Hop>, beneath: bool) -> FromTo {
-    let from = hops.first().map(Hop::words).unwrap_or_default();
+    let mut from = String::new();
+    if let Some(first) = hops.first() {
+        first.write_words(&mut from);
+    }
     let last = hops.last().map(|hop| (hop.kind, hop.transport.is_empty()));
-    let to: Vec<String> = hops
+    let ends = hops
         .iter()
         .rev()
         .take_while(|hop| Some((hop.kind, hop.transport.is_empty())) == last)
-        .map(Hop::words)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    let to = to.join(", ");
+        .count();
+    let mut to = String::new();
+    write_joined(hops.iter().skip(hops.len() - ends), ", ", &mut to);
     let line = if hops.is_empty() {
         String::new()
     } else {
-        format!("from {from} → to {to}")
+        ["from ", &from, " → to ", &to].concat()
     };
-    let path = hops.iter().map(Hop::words).collect::<Vec<_>>().join(" → ");
+    let mut path = String::new();
+    write_joined(hops.iter(), " → ", &mut path);
     FromTo {
         from,
         to,

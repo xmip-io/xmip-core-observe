@@ -219,7 +219,10 @@ fn place(thing: &TopologyNode, (x, y): (f64, f64), band: Band, column: Column) -
 }
 
 /// A count as a coordinate's part.
-#[allow(clippy::cast_precision_loss)] // a count of drawn things, far below 2^52
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count of drawn things, far below 2^52"
+)]
 fn fraction(count: usize) -> f64 {
     count as f64
 }

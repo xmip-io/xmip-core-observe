@@ -25,6 +25,8 @@ mod reading;
 
 pub use reading::{Points, Reading};
 
+use std::fmt::NumBuffer;
+
 use crate::counted::Counted;
 use crate::health::Health;
 
@@ -301,7 +303,8 @@ impl Figure {
 /// Reports read from what a node published alike.
 #[must_use]
 pub fn grouped(value: u64) -> String {
-    let digits = value.to_string();
+    let mut buffer = NumBuffer::new();
+    let digits = value.format_into(&mut buffer);
     let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
     for (at, digit) in digits.chars().enumerate() {
         if at > 0 && (digits.len() - at).is_multiple_of(3) {
@@ -372,10 +375,10 @@ mod tests {
     #[test]
     fn a_mood_is_its_rank_with_its_word_and_a_severity_its_number() {
         let snapshot = snapshot();
-        let mood: Vec<Point> = Reading::of(&snapshot).points(&FIGURES[0]).collect();
+        let mood: Vec<Point<'_>> = Reading::of(&snapshot).points(&FIGURES[0]).collect();
         assert_eq!(mood.len(), 1);
         assert_eq!((mood[0].value, mood[0].mood), (3, Some(Health::Stressed)));
-        let severity: Vec<Point> = Reading::of(&snapshot).points(&FIGURES[1]).collect();
+        let severity: Vec<Point<'_>> = Reading::of(&snapshot).points(&FIGURES[1]).collect();
         assert_eq!(severity[0].value, 40);
         assert_eq!(FIGURES[1].name('_'), "xmip_health_severity");
     }
@@ -384,7 +387,7 @@ mod tests {
     fn a_count_is_its_window_and_reaches_only_its_own_figure() {
         let snapshot = snapshot();
         let bytes = Figure::of(Counted::Bytes);
-        let points: Vec<Point> = Reading::of(&snapshot).points(bytes).collect();
+        let points: Vec<Point<'_>> = Reading::of(&snapshot).points(bytes).collect();
         assert_eq!(points.len(), 1);
         assert_eq!(
             (
