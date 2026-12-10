@@ -17,6 +17,7 @@
 //! knows of each Work Process it runs — read from the Ledger as it starts,
 //! then as its own turns write them — and the rest are read from the Ledger
 //! (`xmip_instances_v1`).
+#![expect(clippy::doc_markdown, reason = "BizTalk is a product's name, not code")]
 
 use serde::{Deserialize, Serialize};
 

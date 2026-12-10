@@ -11,7 +11,7 @@ use node::Stage;
 use super::Member;
 use crate::health::Health;
 use crate::snapshot::{Beneath, HealthRecord};
-use crate::topology::draw::{joined, node_id, placed};
+use crate::topology::draw::{node_id, placed};
 use crate::topology::{
     Origin, Pattern, Relation, TopologyLink, XMIP_OPERATE, XMIP_STORAGE, link_id,
 };
@@ -41,7 +41,7 @@ impl<'a> Known<'a> {
     /// asked of its own records, what is placed on it only where the
     /// cluster is `storing`: each stage's line written once, at its length.
     fn of(root: &str, member: &Member, beneath: &'a Beneath<'_>, storing: bool) -> Self {
-        let scope = joined(&[root, "/node/", &member.node]);
+        let scope = [root, "/node/", member.node.as_str()].concat();
         let own = beneath.within(&scope);
         let held = ["reached", "storage"]
             .into_iter()
@@ -130,20 +130,21 @@ impl<'a> Relating<'a> {
                 .map_or("", |known| known.placed.as_str())
         };
         let relation = Relation::HandsWorkTo;
-        let said = joined(&[
-            &from.node,
+        let said = [
+            from.node.as_str(),
             " ",
             relation.name(),
             " ",
-            &to.node,
+            to.node.as_str(),
             " through ",
             XMIP_STORAGE,
             ", written into ",
-            &primary.node,
+            primary.node.as_str(),
             placed(from),
             placed(to),
-            &asked,
-        ]);
+            asked.as_str(),
+        ]
+        .concat();
         let over = (Pattern::PublishConsume, XMIP_STORAGE);
         self.link((from, to), relation, over, said)
     }
@@ -151,7 +152,14 @@ impl<'a> Relating<'a> {
     /// What the configured primary copies to `standby`.
     pub(super) fn copies(&self, primary: &Member, standby: &Member) -> TopologyLink {
         let relation = Relation::CopiesTo;
-        let said = joined(&[&primary.node, " ", relation.name(), " ", &standby.node]);
+        let said = [
+            primary.node.as_str(),
+            " ",
+            relation.name(),
+            " ",
+            standby.node.as_str(),
+        ]
+        .concat();
         let over = (Pattern::Streaming, XMIP_STORAGE);
         self.link((primary, standby), relation, over, said)
     }
@@ -163,7 +171,14 @@ impl<'a> Relating<'a> {
         other: &Member,
         relation: Relation,
     ) -> TopologyLink {
-        let said = joined(&[&member.node, " ", relation.name(), " ", &other.node]);
+        let said = [
+            member.node.as_str(),
+            " ",
+            relation.name(),
+            " ",
+            other.node.as_str(),
+        ]
+        .concat();
         let ends = (member, other);
         self.link(
             ends,
@@ -185,7 +200,14 @@ impl<'a> Relating<'a> {
         let (state, evidence) = match self.worse(from, to) {
             Some(record) if record.health != Health::Fine => (
                 record.health,
-                joined(&[&said, "; ", &record.scope, ": ", &record.evidence]),
+                [
+                    said.as_str(),
+                    "; ",
+                    record.scope.as_str(),
+                    ": ",
+                    record.evidence.as_str(),
+                ]
+                .concat(),
             ),
             _ => (Health::Fine, said),
         };

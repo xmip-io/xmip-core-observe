@@ -98,15 +98,15 @@ fn drawing() -> (Topology, Snapshot) {
     let mut links = Vec::new();
     let mut snapshot = Snapshot::new();
     let (receives, sends) = ("receive/Orders from Party-A", "send/Invoices to Party-B");
-    for n in 0..NODES {
+    // Each node's figures grow with its place: `base` is `n` as a count.
+    for (n, base) in (0..NODES).zip(0_u64..) {
         let (id, scope) = (format!("node/{name}{n}"), format!("{root}/node/{name}{n}"));
         nodes.push(thing(id.clone(), "cluster", NodeKind::Node, scope.clone()));
         for stage in ["receive", "process", "send"] {
             let (at, within) = (format!("{id}/{stage}"), format!("{scope}/{stage}"));
             nodes.push(thing(at, &id, NodeKind::Stage, within));
         }
-        for leaf in [receives, sends] {
-            let (stage, _) = leaf.split_once('/').expect("a stage and a Location");
+        for (stage, leaf) in [("receive", receives), ("send", sends)] {
             let (at, within) = (format!("{id}/{leaf}"), format!("{scope}/{leaf}"));
             nodes.push(thing(
                 at,
@@ -115,13 +115,13 @@ fn drawing() -> (Topology, Snapshot) {
                 within,
             ));
         }
-        for part in 0..5 {
+        for part in 0..5_u64 {
             for (leaf, counted) in [
                 (receives, Counted::Streams),
                 (receives, Counted::Bytes),
                 (sends, Counted::Messages),
             ] {
-                let value = u64::try_from(n * part).expect("small");
+                let value = base * part;
                 snapshot.record_count(count(format!("{scope}/{leaf}/{part}"), counted, value));
             }
         }

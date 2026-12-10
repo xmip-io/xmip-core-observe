@@ -11,7 +11,7 @@
 //! An item of a kind no one is called is skipped; a file that is not this
 //! shape at all is refused whole.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::activity::{Activity, Item, ItemKind};
 
@@ -37,25 +37,19 @@ impl Recent {
         }
     }
 
-    /// The items as the TOML their readers read.
-    #[must_use]
-    pub fn to_toml(&self) -> String {
-        let document = Document {
-            node: self.node.clone(),
-            items: self
-                .items
-                .iter()
-                .map(|item| ItemDocument {
-                    kind: item.kind.name().to_string(),
-                    scope: item.scope.clone(),
-                    id: item.id.clone(),
-                    bytes: item.bytes,
-                    detail: item.detail.clone(),
-                    observed_unix_nanos: item.observed_unix_nanos,
-                })
-                .collect(),
+    /// The items as the TOML their readers read, written from the items
+    /// where they lie.
+    ///
+    /// # Errors
+    ///
+    /// Where the items cannot be written as TOML, in the writer's words;
+    /// until 2026-12-09 they were written as nothing at all.
+    pub fn to_toml(&self) -> Result<String, String> {
+        let view = View {
+            node: &self.node,
+            items: Items(&self.items),
         };
-        toml::to_string(&document).unwrap_or_default()
+        toml::to_string(&view).map_err(|error| error.to_string())
     }
 
     /// The items read back from their TOML.
@@ -86,7 +80,42 @@ impl Recent {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+/// The items as their file says them, borrowed.
+#[derive(Serialize)]
+struct View<'a> {
+    node: &'a str,
+    items: Items<'a>,
+}
+
+/// The items, each as [`ItemView`] writes it.
+struct Items<'a>(&'a [Item]);
+
+impl Serialize for Items<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter().map(|item| ItemView {
+            kind: item.kind.name(),
+            scope: &item.scope,
+            id: &item.id,
+            bytes: item.bytes,
+            detail: &item.detail,
+            observed_unix_nanos: item.observed_unix_nanos,
+        }))
+    }
+}
+
+/// One item as the file says it.
+#[derive(Serialize)]
+struct ItemView<'a> {
+    kind: &'static str,
+    scope: &'a str,
+    id: &'a str,
+    bytes: u64,
+    detail: &'a str,
+    observed_unix_nanos: i64,
+}
+
+/// The items as their file is read.
+#[derive(Deserialize)]
 struct Document {
     #[serde(default)]
     node: String,
@@ -94,7 +123,8 @@ struct Document {
     items: Vec<ItemDocument>,
 }
 
-#[derive(Serialize, Deserialize)]
+/// One item as the file is read.
+#[derive(Deserialize)]
 struct ItemDocument {
     kind: String,
     #[serde(default)]
@@ -138,7 +168,7 @@ mod tests {
         assert_eq!(recent.items.len(), 2, "only what is beneath the node");
         assert_eq!(recent.items[0].id, "j1", "newest first");
 
-        let text = recent.to_toml();
+        let text = recent.to_toml().expect("writes");
         assert!(text.contains("kind = \"journey\""), "{text}");
         assert_eq!(Recent::read(&text), Ok(recent));
     }
