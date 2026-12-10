@@ -1,6 +1,6 @@
 //! A file a surface reads a publisher's state from, written whole or not at
 //! all: the publication, and the System Tests' history and activity beside
-//! it ([write_atomic]).
+//! it ([`write_atomic`]).
 
 use std::io::{self, Write};
 use std::path::Path;

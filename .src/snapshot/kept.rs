@@ -5,28 +5,33 @@
 //! a copy of its scope as its key, a text written twice each time a snapshot
 //! was recorded or merged (ADR-0052, amendment 2026-11-14). The other tables
 //! — Subscriptions, Event subscriptions, unheard members, Dead Message
-//! Queues, failed Messages, Instances — are kept by their node and a name or
-//! number the same way ([`Keyed`]) since 2026-12-09.
+//! Queues, failed Messages, Instances, crossings — are kept by their node
+//! and what tells them apart there the same way ([`Keyed`]) since
+//! 2026-12-09.
 
 use std::borrow::Borrow;
 use std::cmp::Ordering;
 
 use super::{Count, HealthRecord};
+use crate::crossing::Crossing;
 use crate::dead_message::DeadMessage;
 use crate::event_subscription::EventSubscription;
 use crate::failed_message::FailedMessages;
 use crate::subscription::Subscription;
 use crate::unheard::Unheard;
-use crate::work_process_instance::WorkProcessInstances;
+use crate::work_process_instance::{InstanceKind, WorkProcessInstances};
 
 /// What an item of a snapshot's tables is found by, read from the item
 /// itself: the node it is of, and what tells it apart there.
 pub(super) trait Keyed {
-    /// What tells two items of one node apart: a number or a name.
-    type Within: Ord + ?Sized;
+    /// The node it is of first, then what tells two items of one node
+    /// apart — a number, a name or several parts — each borrowed from it.
+    type Key<'a>: Ord
+    where
+        Self: 'a;
 
     /// The node it is of, and what tells it apart there.
-    fn key(&self) -> (&str, &Self::Within);
+    fn key(&self) -> Self::Key<'_>;
 }
 
 /// An item of a table, found and ordered by its [`Keyed::key`].
@@ -54,50 +59,60 @@ impl<T: Keyed> Ord for ByKey<T> {
 }
 
 impl Keyed for EventSubscription {
-    type Within = u64;
+    type Key<'a> = (&'a str, u64);
 
-    fn key(&self) -> (&str, &u64) {
-        (&self.node, &self.id)
+    fn key(&self) -> Self::Key<'_> {
+        (&self.node, self.id)
     }
 }
 
 impl Keyed for Subscription {
-    type Within = str;
+    type Key<'a> = (&'a str, &'a str);
 
-    fn key(&self) -> (&str, &str) {
+    fn key(&self) -> Self::Key<'_> {
         (&self.node, &self.name)
     }
 }
 
 impl Keyed for Unheard {
-    type Within = str;
+    type Key<'a> = (&'a str, &'a str);
 
-    fn key(&self) -> (&str, &str) {
+    fn key(&self) -> Self::Key<'_> {
         (&self.by, &self.node)
     }
 }
 
 impl Keyed for DeadMessage {
-    type Within = u64;
+    type Key<'a> = (&'a str, u64);
 
-    fn key(&self) -> (&str, &u64) {
-        (&self.node, &self.sequence)
+    fn key(&self) -> Self::Key<'_> {
+        (&self.node, self.sequence)
     }
 }
 
 impl Keyed for FailedMessages {
-    type Within = str;
+    type Key<'a> = (&'a str, &'a str);
 
-    fn key(&self) -> (&str, &str) {
+    fn key(&self) -> Self::Key<'_> {
         (&self.node, &self.send_port)
     }
 }
 
+/// An Instance list is found by its node, its kind and its Definition: a
+/// Work Process and a Receive Location may share a name.
 impl Keyed for WorkProcessInstances {
-    type Within = str;
+    type Key<'a> = (&'a str, InstanceKind, &'a str);
 
-    fn key(&self) -> (&str, &str) {
-        (&self.node, &self.work_process)
+    fn key(&self) -> Self::Key<'_> {
+        (&self.node, self.kind, &self.work_process)
+    }
+}
+
+impl Keyed for Crossing {
+    type Key<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str);
+
+    fn key(&self) -> Self::Key<'_> {
+        Crossing::key(self)
     }
 }
 

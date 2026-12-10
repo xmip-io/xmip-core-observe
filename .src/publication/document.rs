@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use super::Publication;
 use crate::counted::Counted;
+use crate::crossing::Crossing;
 use crate::dead_message::DeadMessage;
 use crate::event_subscription::EventSubscription;
 use crate::failed_message::FailedMessages;
@@ -38,6 +39,8 @@ pub(super) struct View<'a> {
     failed_messages: &'a [FailedMessages],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     work_process_instances: &'a [WorkProcessInstances],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    crossings: &'a [Crossing],
     #[serde(skip_serializing_if = "Option::is_none")]
     cluster: Option<&'a Naming>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,6 +65,7 @@ impl<'a> View<'a> {
             dead_messages: &publication.dead_messages,
             failed_messages: &publication.failed_messages,
             work_process_instances: &publication.work_process_instances,
+            crossings: &publication.crossings,
             cluster: publication.naming.as_ref(),
             run: publication.run.as_ref(),
             topology: publication.topology.as_ref(),
@@ -126,6 +130,8 @@ pub(super) struct Document {
     #[serde(default)]
     work_process_instances: Vec<WorkProcessInstances>,
     #[serde(default)]
+    crossings: Vec<Crossing>,
+    #[serde(default)]
     cluster: Option<Naming>,
     #[serde(default)]
     run: Option<Run>,
@@ -169,6 +175,7 @@ impl Document {
             dead_messages: self.dead_messages,
             failed_messages: self.failed_messages,
             work_process_instances: self.work_process_instances,
+            crossings: self.crossings,
             naming: self.cluster.filter(Naming::said),
             run: self.run,
             topology,

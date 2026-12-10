@@ -268,7 +268,7 @@ pub fn stages(beneath: &Beneath<'_>, name: &str, scope: &str, drawn: &mut Vec<To
         let first = kinds
             .iter()
             .find(|kind| beneath.holds_beneath(scope, kind.word()))
-            .or(kinds.first())
+            .or_else(|| kinds.first())
             .map_or("", |kind| kind.word());
         let (at, parent) = ([scope, "/", first].concat(), node_id(name));
         let id = [parent.as_str(), "/", stage.name()].concat();

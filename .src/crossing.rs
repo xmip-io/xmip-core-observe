@@ -51,13 +51,13 @@ impl Crossing {
     /// What tells it from every other crossing: its node, direction,
     /// protocol, place and peer.
     #[must_use]
-    pub fn key(&self) -> (String, String, String, String, String) {
+    pub fn key(&self) -> (&str, &str, &str, &str, &str) {
         (
-            self.node.clone(),
-            self.direction.clone(),
-            self.protocol.clone(),
-            self.place.clone(),
-            self.peer.clone(),
+            &self.node,
+            &self.direction,
+            &self.protocol,
+            &self.place,
+            &self.peer,
         )
     }
 
