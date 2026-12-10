@@ -7,8 +7,8 @@
 //! The record is Xmip Storage's `crossing` table, written by the runtime at
 //! each attempt's transport and carried with the commits its node makes
 //! anyway; a node publishes its own beside its health, so a surface reads
-//! them from a snapshot without touching Xmip Storage, and the Firewall
-//! Report sets them beside the crossings the cluster's file and its
+//! them from a snapshot without touching Xmip Storage, and the Firewall &
+//! Proxy Report sets them beside the crossings the cluster's file and its
 //! firewall declare.
 
 use serde::{Deserialize, Serialize};
