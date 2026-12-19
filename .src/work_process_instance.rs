@@ -115,6 +115,9 @@ impl<'de> Deserialize<'de> for InstanceKind {
 /// a Receive Location's or a Send Location's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkProcessInstances {
+    /// Durable full-population facts, not counts of the recent rows below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<crate::process_lifecycle::ProcessLifecycle>,
     /// The node that runs it: `xmip:///<cluster>/node/<name>`.
     #[serde(default)]
     pub node: String,
@@ -146,6 +149,9 @@ pub struct WorkProcessInstances {
 /// One Instance of a Work Process.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkProcessInstance {
+    /// A supported remaining-path model, not the next timer's deadline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_completion_unix_nanos: Option<i64>,
     /// Its identifier: the Journey of the Message that started it.
     #[serde(default)]
     pub instance: String,
@@ -194,8 +200,9 @@ pub struct WorkProcessInstance {
     #[serde(default)]
     pub started_unix_nanos: i64,
     /// When it stopped running, where it no longer runs — completed, failed
-    /// or dismissed: the time of the last Message it handled. None while it
-    /// runs or waits, its duration counted to now.
+    /// or dismissed: Storage's Instance write, including the finishing turn's
+    /// work. None while it runs or waits, counted to now. Location entries use
+    /// their recorded hop's time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped_unix_nanos: Option<i64>,
 }
@@ -284,6 +291,7 @@ mod tests {
     #[test]
     fn a_work_processs_instances_read_back_as_written() {
         let written = WorkProcessInstances {
+            lifecycle: None,
             node: test_cluster().node_scope(0),
             kind: InstanceKind::WorkProcess,
             work_process: "Order in parts".to_string(),

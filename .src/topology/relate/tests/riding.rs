@@ -6,13 +6,44 @@ use crate::topology::draw::members as members_drawn;
 use crate::topology::relate::carried;
 use crate::topology::{Pattern, Topology, XMIP_STORAGE, link_id};
 
-/// What a Storage node measured rides the hand-overs: a receiving node's
-/// writes on its one hand-over, a sending node's takes on the one handed
-/// to it, each said in the line's words, and the measured lines into
-/// Storage taken off the map; the node's serving every stage, which no
-/// hand-over reaches, stay as measured (ADR-0052, amendment 2026-12-05).
 #[test]
-fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
+fn an_attributed_route_keeps_its_own_count_instead_of_aggregate_storage_writes() {
+    let members = cluster(&str::to_string);
+    let root = root();
+    let mut snapshot = Snapshot::new();
+    let receive = alone(&members, Stage::Receive)[0].clone();
+    let process = alone(&members, Stage::Process)[0].clone();
+    let primary = listed(&members)[0].node.clone();
+    configured_route(&mut snapshot, &receive, &process);
+    let mut topology = Topology {
+        nodes: members_drawn(&snapshot, &root, &members),
+        links: relations(&root, &members, &snapshot),
+        ..Topology::default()
+    };
+    for link in &mut topology.links {
+        if link.from == format!("node/{receive}") {
+            if link.to == format!("node/{primary}") {
+                link.volume = 999;
+                link.origin = Origin::Both;
+            } else if link.to == format!("node/{process}") {
+                link.volume = 7;
+                link.origin = Origin::Both;
+            }
+        }
+    }
+    carried(&mut topology);
+    let route = topology
+        .links
+        .iter()
+        .find(|link| link.from == format!("node/{receive}") && link.to == format!("node/{process}"))
+        .expect("configured hand-over");
+    assert_eq!(route.volume, 7);
+}
+
+/// Storage measurements remain visible on their physical links and in route
+/// diagnostics. They never supply Journey counts on an idle message route.
+#[test]
+fn storage_measurements_never_turn_configured_idle_routes_into_journey_traffic() {
     let members = cluster(&|name| name.to_string());
     let root = root();
     let mut snapshot = Snapshot::new();
@@ -31,6 +62,12 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         .find(|member| member.serves_every_stage())
         .map(|member| member.node.clone())
         .expect("a node serving every stage");
+    for receive in alone(&members, Stage::Receive) {
+        configured_route(&mut snapshot, &receive, &processing);
+    }
+    for send in alone(&members, Stage::Send) {
+        configured_route(&mut snapshot, &processing, &send);
+    }
     let id = |name: &str| format!("node/{name}");
     let measured = |from: &str, to: &str, relation: Relation, volume: u64| TopologyLink {
         id: link_id(&id(from), &id(to), relation),
@@ -47,6 +84,7 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         progress: 0.0,
         attempts: 0,
         evidence: format!("{volume} measured"),
+        traffic: crate::topology::traffic::Traffic::default(),
         over: Vec::new(),
     };
     let mut topology = Topology {
@@ -54,12 +92,19 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         links: relations(&root, &members, &snapshot),
         ..Topology::default()
     };
-    topology.links.extend([
+    let observed = [
         measured(&receiving, &primary, Relation::WritesInto, 4),
         measured(&primary, &sending, Relation::HandsWorkTo, 3),
         measured(&primary, &processing, Relation::HandsWorkTo, 7),
         measured(&whole, &primary, Relation::WritesInto, 5),
-    ]);
+    ];
+    for link in &mut topology.links {
+        if let Some(measured) = observed.iter().find(|one| one.id == link.id) {
+            link.volume = measured.volume;
+            link.origin = Origin::Both;
+            link.evidence = measured.evidence.clone();
+        }
+    }
     carried(&mut topology);
     let line = |from: &str, to: &str| {
         topology
@@ -68,7 +113,7 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
             .find(|link| link.from == id(from) && link.to == id(to))
     };
     let written = line(&receiving, &processing).expect("handed over");
-    assert_eq!((written.volume, written.origin), (4, Origin::Both));
+    assert_eq!((written.volume, written.origin), (0, Origin::Configured));
     assert!(
         written
             .evidence
@@ -80,13 +125,13 @@ fn what_storage_measured_rides_the_hand_overs_and_no_line_runs_into_it() {
         written.evidence
     );
     let taken = line(&processing, &sending).expect("handed over");
-    assert_eq!((taken.volume, taken.origin), (3, Origin::Both));
+    assert_eq!((taken.volume, taken.origin), (0, Origin::Configured));
     for (from, to) in [
         (&receiving, &primary),
         (&primary, &sending),
         (&primary, &processing),
     ] {
-        assert!(line(from, to).is_none(), "{from} to {to} carried");
+        assert!(line(from, to).is_some(), "{from} to {to} stays visible");
     }
     assert_eq!(
         line(&whole, &primary).map(|link| link.volume),

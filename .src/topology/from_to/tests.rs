@@ -26,6 +26,7 @@ fn linked(from: &str, to: &str, protocol: &str) -> TopologyLink {
         progress: 0.0,
         attempts: 0,
         evidence: String::new(),
+        traffic: crate::topology::traffic::Traffic::default(),
         over: Vec::new(),
     }
 }

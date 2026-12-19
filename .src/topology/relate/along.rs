@@ -1,6 +1,6 @@
 //! The stages work is handed along between a cluster's members: the one
-//! pairing the rig hands work along ([`handed`]), and the hand-overs the map
-//! draws node to node ([`handed_over`]).
+//! pairing the simulation rig hands work along ([`handed`]). The map uses
+//! configured Subscriptions instead of these simulated stage pairings.
 
 use node::Stage;
 
@@ -18,35 +18,6 @@ pub fn handed(members: &[Member]) -> Vec<(String, Stage, String, Stage)> {
         .map(|((sender, from), (receiver, to))| {
             (sender.node.clone(), from, receiver.node.clone(), to)
         })
-        .collect()
-}
-
-/// Every hand-over the map draws between two members, node to node: from
-/// each serving a stage and not the next to each serving the next and not
-/// the one before — receive to process, process to send — or, where no
-/// member serves process but one serving every stage, receive to send. A
-/// member serving every stage, in the combined lane, keeps each hand-over
-/// within itself, and a Storage node is what every hand-over goes through,
-/// never an end of one (the owner, 2026-12-05: *Xmip in center and its RX,
-/// EX and TXs*).
-#[must_use]
-pub fn handed_over(members: &[Member]) -> Vec<(&Member, &Member)> {
-    let processing = members
-        .iter()
-        .any(|one| one.serves(Stage::Process) && !one.serves_every_stage());
-    let steps: &[(Stage, Stage)] = if processing {
-        &ALONG
-    } else {
-        &[(Stage::Receive, Stage::Send)]
-    };
-    steps
-        .iter()
-        .flat_map(|&(from, to)| {
-            paired(members, (from, to), move |sender, receiver| {
-                !sender.serves(to) && !receiver.serves(from)
-            })
-        })
-        .map(|((sender, _), (receiver, _))| (sender, receiver))
         .collect()
 }
 

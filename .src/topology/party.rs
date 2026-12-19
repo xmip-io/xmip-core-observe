@@ -24,6 +24,8 @@
 //! amendment 2026-11-13). Drawn here once for both.
 
 mod boxed;
+mod facing;
+pub use facing::{External, facing, facing_with};
 mod measured;
 mod over;
 
@@ -160,75 +162,6 @@ pub fn draw(
 /// is reached over, or a Send Port with the Party it delivers to.
 pub type EndpointNames = [(String, String)];
 
-/// Add the Parties outside the nodes of `names`, each Location reached over
-/// the transport `transports` names it with. Each Party a Send Port names
-/// as the one it delivers to — `delivered`, each endpoint a send stage
-/// draws and that Party's name in `[[parties]]` — is drawn by that name
-/// over those endpoints, once for every node delivering to it (open
-/// problem 33; ADR-0052, amendment 2026-12-09). Over every endpoint left,
-/// one Party per node facing outside on each side its stage faces it:
-/// [`TX_PARTY`] and [`RX_PARTY`], numbered per side in the order `names`
-/// gives, the order the nodes stand on the map. A numbered Party's id names
-/// the node it faces, so a node's own drawing and the cluster's meet
-/// whatever number each gave it.
-pub fn facing(
-    snapshot: &Snapshot,
-    root: &str,
-    names: &[&str],
-    (transports, delivered): (&EndpointNames, &EndpointNames),
-    topology: &mut Topology,
-) {
-    let mut by_party: Vec<(&str, Vec<String>)> = Vec::new();
-    for (endpoint, party) in delivered {
-        match by_party.iter_mut().find(|(one, _)| one == party) {
-            Some((_, over)) => over.push(endpoint.clone()),
-            None => by_party.push((party.as_str(), vec![endpoint.clone()])),
-        }
-    }
-    let side = Side::Receiving;
-    for (party, over) in &by_party {
-        let drawing = Drawing {
-            snapshot,
-            root,
-            id: format!("party/{}/{party}", side.word()),
-            scope: format!("{root}/party/{party}"),
-            party: (*party).to_string(),
-            side,
-            over: Some(over),
-            except: &[],
-            locations: true,
-            transports,
-        };
-        drawing.side(topology, names);
-    }
-    let taken: Vec<String> = delivered
-        .iter()
-        .map(|(endpoint, _)| endpoint.clone())
-        .collect();
-    for side in [Side::Sending, Side::Receiving] {
-        let except: &[String] = if side == Side::Receiving { &taken } else { &[] };
-        let mut number = 1;
-        for name in names {
-            let id = format!("party/{}/{}", side.word(), node_id(name));
-            let drawing = Drawing {
-                snapshot,
-                root,
-                scope: format!("{root}/{id}"),
-                id,
-                party: format!("{} {number}", side.numbered()),
-                side,
-                over: None,
-                except,
-                locations: true,
-                transports,
-            };
-            if drawing.side(topology, &[name]) {
-                number += 1;
-            }
-        }
-    }
-}
-
 impl Drawing<'_> {
     /// The Party on this side, linked to each of the nodes `names` whose
     /// stage faces it: whether any did.
@@ -319,6 +252,7 @@ impl Drawing<'_> {
             ),
         };
         let link = TopologyLink {
+            traffic: self.traffic(&node, &facing),
             id: link_id(&from, &to, Relation::Traffic),
             from,
             to,

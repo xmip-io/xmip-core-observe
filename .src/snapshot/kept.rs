@@ -108,6 +108,14 @@ impl Keyed for WorkProcessInstances {
     }
 }
 
+impl Keyed for crate::process_lifecycle::ProcessPopulation {
+    type Key<'a> = (&'a str, &'a str);
+
+    fn key(&self) -> Self::Key<'_> {
+        (&self.node, &self.work_process)
+    }
+}
+
 impl Keyed for Crossing {
     type Key<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str);
 

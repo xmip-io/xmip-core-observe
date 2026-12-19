@@ -25,10 +25,8 @@
 //! rows; a node serving more than one stage, in the combined lane of its own
 //! below, at the mean of its stages' columns. A node declaring storage stands
 //! in the storage band
-//! at the bottom, each in the middle of an equal share of it, the primary
-//! first — the one reporting itself the primary as it runs, else the first
-//! `[storage] nodes` lists, else the first the cluster declares, never by a
-//! name (amendment 2026-11-25) — and its standbys to its right. Anything
+//! at the bottom in configured storage order, with unlisted stores in declaration
+//! order. Election changes the role and traffic on a box, never its place. Anything
 //! else stands in the operation band on
 //! top, where its every line fans down, standing where its lines run clear
 //! of every other thing. A Party stands in its side's column beside what it
@@ -66,8 +64,7 @@ pub enum Band {
     /// A node serving more than one stage: the combined lane, of its own
     /// below the path.
     Combined,
-    /// Xmip Storage, at the bottom: the primary first, its standbys to its
-    /// right.
+    /// Xmip Storage in configured order along the bottom.
     Storage,
     /// Inside a node or a stage: what a drill shows.
     Inside,

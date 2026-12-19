@@ -45,8 +45,13 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::counted::Counted;
 use crate::snapshot::{Count, Snapshot};
-use crate::topology::{NodeKind, Topology, draw};
+use crate::topology::Topology;
+mod drawing;
+mod shape;
+#[cfg(test)]
+mod traffic_tests;
 use node::Scope;
+use shape::{Figure, Shape};
 
 /// How far back a [`Window`] measures, in nanoseconds: half a minute, so a
 /// link that carries a Message every few seconds reads as moving between
@@ -63,12 +68,15 @@ const STEP: i64 = 1_000_000_000;
 /// counts (`Counted::at`), on a stage (`Scope::stage`), never a gauge a test
 /// keeps beneath a node, as the System Tests' daily backlog's depth.
 const THROUGH: [Counted; 3] = [Counted::Streams, Counted::Journeys, Counted::Messages];
+// A node may receive and send. Keep those readings separate when selecting its busiest stage.
+const FIGURES: usize = THROUGH.len() * node::Stage::ALL.len();
 
 /// A publisher's readings of what it drew: the shape it last read a drawing
 /// as, where the snapshot's counts add, and its readings, oldest first, a
 /// [`STEP`] apart but the newest, back to the newest at least [`SPAN`] old.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
+    drawing: super::draw::plan::DrawPlan,
     shape: Shape,
     plan: Plan,
     readings: VecDeque<Reading>,
@@ -88,104 +96,13 @@ struct Reading {
     values: Vec<u64>,
 }
 
-/// A drawing as a window reads it: each link by its id and its ends, and
-/// each drawn thing by its id, its kind and its scope, in the drawing's
-/// order. Its figures are each link's volume, in that order, then what was
-/// counted beneath each thing, a figure for each kind [`THROUGH`] names.
-#[derive(Clone, Debug, Default)]
-struct Shape {
-    links: Vec<[String; 3]>,
-    things: Vec<(String, NodeKind, String)>,
-    /// Each link's ends, as the places of the things they are drawn at.
-    ends: Vec<[Option<usize>; 2]>,
-}
-
-/// One figure of a [`Shape`], by what it is of: a link, or a kind counted
-/// beneath a thing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Figure<'s> {
-    Link(&'s str),
-    Thing(&'s str, usize),
-}
-
-impl Shape {
-    fn of(topology: &Topology) -> Self {
-        let places: HashMap<&str, usize> = topology
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(place, node)| (node.id.as_str(), place))
-            .collect();
-        let at = |end: &str| places.get(end).copied();
-        Self {
-            links: topology
-                .links
-                .iter()
-                .map(|link| [link.id.clone(), link.from.clone(), link.to.clone()])
-                .collect(),
-            things: topology
-                .nodes
-                .iter()
-                .map(|node| (node.id.clone(), node.kind, node.scope.clone()))
-                .collect(),
-            ends: topology
-                .links
-                .iter()
-                .map(|link| [at(&link.from), at(&link.to)])
-                .collect(),
-        }
-    }
-
-    /// Whether `topology` is drawn in this shape.
-    fn is(&self, topology: &Topology) -> bool {
-        self.links.len() == topology.links.len()
-            && self.things.len() == topology.nodes.len()
-            && self
-                .links
-                .iter()
-                .zip(&topology.links)
-                .all(|([id, from, to], link)| {
-                    *id == link.id && *from == link.from && *to == link.to
-                })
-            && self
-                .things
-                .iter()
-                .zip(&topology.nodes)
-                .all(|((id, kind, scope), node)| {
-                    *id == node.id && *kind == node.kind && *scope == node.scope
-                })
-    }
-
-    /// Every figure, in the order a reading holds them.
-    fn figures(&self) -> impl Iterator<Item = Figure<'_>> {
-        let links = self.links.iter().map(|[id, _, _]| Figure::Link(id));
-        let things = self
-            .things
-            .iter()
-            .flat_map(|(id, _, _)| (0..THROUGH.len()).map(move |kind| Figure::Thing(id, kind)));
-        links.chain(things)
-    }
-
-    /// Where the thing at `place` is measured: at and beneath its scope, the
-    /// cluster's beneath its nodes, and a stage's beneath each kind on it
-    /// where it begins (`Stage::begins`; ADR-0027, amendment 2026-12-09).
-    fn measured(&self, place: usize) -> Vec<String> {
-        let (_, kind, scope) = &self.things[place];
-        match (kind, Scope::new(scope).stage(), scope.rsplit_once('/')) {
-            (NodeKind::Cluster, _, _) => vec![draw::node_rollup(scope)],
-            (NodeKind::Stage, Some(stage), Some((node, _))) => stage.begins(node),
-            _ => vec![scope.clone()],
-        }
-    }
-}
-
 /// Where each count a snapshot carries of a kind [`THROUGH`] names adds:
 /// its scope and its kind, in the snapshot's order, and the places of the
 /// things of a [`Shape`] measured at it or above it — the prefix rule
 /// `Scope::contains` says, worked out once — none for a count on no stage.
 #[derive(Clone, Debug, Default)]
 struct Plan {
-    counts: Vec<(String, usize)>,
+    counts: Vec<(String, usize, usize)>,
     /// Where each count's places begin among `places`, and where the last
     /// one's end.
     starts: Vec<usize>,
@@ -219,7 +136,8 @@ impl Plan {
         };
         for (count, kind) in through(snapshot) {
             // Only a count on a stage adds: never a test's gauge beneath a node.
-            if Scope::new(&count.scope).stage().is_some() {
+            let stage = Scope::new(&count.scope).stage();
+            if stage.is_some() {
                 let path = Scope::new(&count.scope).path();
                 // The root, the path at each slash, and the path itself.
                 let above = path.match_indices('/').map(|(at, _)| &path[..at]);
@@ -231,7 +149,8 @@ impl Plan {
                 }
             }
             plan.starts.push(plan.places.len());
-            plan.counts.push((count.scope.clone(), kind));
+            let offset = stage.map_or(0, |at| at as usize * THROUGH.len());
+            plan.counts.push((count.scope.clone(), kind, offset + kind));
         }
         plan
     }
@@ -241,11 +160,11 @@ impl Plan {
     /// snapshot's counts are not the ones this was worked out for.
     fn add(&self, snapshot: &Snapshot, values: &mut [u64], things: usize) -> bool {
         let mut counts = through(snapshot);
-        for (place, (scope, kind)) in self.counts.iter().enumerate() {
+        for (place, (scope, kind, slot)) in self.counts.iter().enumerate() {
             match counts.next() {
                 Some((count, counted)) if count.scope == *scope && counted == *kind => {
                     for thing in &self.places[self.starts[place]..self.starts[place + 1]] {
-                        let figure = things + THROUGH.len() * thing + kind;
+                        let figure = things + FIGURES * thing + slot;
                         values[figure] = values[figure].saturating_add(count.value);
                     }
                 }
@@ -301,10 +220,13 @@ impl Window {
         }
         self.readings.push_back(Reading { number, at, values });
 
-        for (link, rate) in topology.links.iter_mut().zip(&rates) {
-            if let Some(rate) = rate {
-                link.rate = *rate;
+        for (link, moved) in topology.links.iter_mut().zip(rates.chunks(2)) {
+            link.traffic.rate_known =
+                (link.traffic.journeys || link.traffic.streams) && moved[0].is_some();
+            if let Some(rate) = moved[0] {
+                link.rate = rate;
             }
+            link.traffic.payload_rate = link.traffic.payload_bytes.and(moved[1]);
         }
         // What the links carried into and out of each drawn thing.
         let mut carried = vec![(0.0, 0.0); topology.nodes.len()];
@@ -316,11 +238,11 @@ impl Window {
                 carried[*from].1 += link.rate;
             }
         }
-        let things = &rates[topology.links.len()..];
+        let things = &rates[topology.links.len() * 2..];
         for ((node, moved), (into, out)) in topology
             .nodes
             .iter_mut()
-            .zip(things.chunks(THROUGH.len()))
+            .zip(things.chunks(FIGURES))
             .zip(carried)
         {
             if let Some(moved) = moved.iter().flatten().copied().reduce(f64::max) {
@@ -362,9 +284,13 @@ impl Window {
     /// order, what was counted added where it was worked out to add — and
     /// worked out anew where the snapshot's counts are not what they were.
     fn values(&mut self, topology: &Topology, snapshot: &Snapshot) -> Vec<u64> {
-        let things = topology.links.len();
-        let mut values: Vec<u64> = topology.links.iter().map(|link| link.volume).collect();
-        values.resize(things + THROUGH.len() * topology.nodes.len(), 0);
+        let things = topology.links.len() * 2;
+        let mut values: Vec<u64> = topology
+            .links
+            .iter()
+            .flat_map(|link| [link.volume, link.traffic.payload_bytes.unwrap_or(0)])
+            .collect();
+        values.resize(things + FIGURES * topology.nodes.len(), 0);
         if !self.plan.add(snapshot, &mut values, things) {
             values[things..].fill(0);
             self.plan = Plan::of(&self.shape, snapshot);
@@ -406,7 +332,7 @@ mod tests {
     use crate::topology::draw::members;
     use crate::topology::party;
     use crate::topology::relate::Member;
-    use crate::topology::{Origin, Pattern, Relation, TopologyLink, TopologyNode};
+    use crate::topology::{NodeKind, Origin, Pattern, Relation, TopologyLink, TopologyNode};
 
     use configure::fixture::test_cluster;
 
@@ -454,6 +380,8 @@ mod tests {
             (IN, Counted::Streams, streams),
             ("Subscription", Counted::Journeys, journeys),
             ("SendPort/Out", Counted::Messages, messages),
+            // This test transport batches two Messages into each outgoing Stream.
+            ("SendPort/Out", Counted::Streams, messages.div_ceil(2)),
         ] {
             snapshot.record_count(count(format!("{at}/{leaf}"), counted, value));
         }
@@ -544,7 +472,7 @@ mod tests {
             ("cluster".to_string(), 10.0),
             // Nothing is counted beneath a Party: what its links carried.
             (format!("party/sending/{at}"), 10.0),
-            (format!("party/receiving/{at}"), 2.0),
+            (format!("party/receiving/{at}"), 1.0),
         ] {
             let said = activity(&later, &id);
             assert!(near(said, expected), "{id}: {said}");
@@ -620,6 +548,7 @@ mod tests {
             progress: 0.0,
             attempts: 0,
             evidence: String::new(),
+            traffic: crate::topology::traffic::Traffic::default(),
             over: Vec::new(),
         }
     }

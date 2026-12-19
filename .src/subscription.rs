@@ -40,6 +40,10 @@ pub struct Subscription {
     /// 2026-11-11).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub send_ports: Vec<String>,
+    /// Nodes the configured destination is bound to, not inferred from roles.
+    /// None means this publisher supplied no placement information.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_nodes: Option<Vec<String>>,
     /// The file it is configured in.
     pub file: String,
     /// Its entry in that file, as the file says it.
@@ -52,6 +56,9 @@ pub struct Subscription {
     pub by: String,
     /// Messages it picked up since the node started.
     pub picked_up: u64,
+    /// Payload bytes of the Journeys picked up; absent if any pickup was unmeasured.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload_bytes: Option<u64>,
     /// Messages it holds, matched while it was paused and not yet picked up.
     pub held: u64,
     /// When its state began, in unix nanoseconds: when it was paused or

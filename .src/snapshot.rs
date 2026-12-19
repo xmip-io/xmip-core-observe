@@ -110,6 +110,7 @@ pub struct Snapshot {
     /// Each node's Instances, by node, kind and Definition: its Work
     /// Processes', its Receive Locations' and its Send Locations'.
     work_process_instances: BTreeSet<ByKey<WorkProcessInstances>>,
+    process_populations: BTreeSet<ByKey<crate::process_lifecycle::ProcessPopulation>>,
     /// The crossings each node attempted, by node, direction, protocol,
     /// place and peer (ADR-0072, amendment 2026-12-08).
     crossings: BTreeSet<ByKey<Crossing>>,

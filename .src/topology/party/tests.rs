@@ -63,9 +63,14 @@ fn drawn() -> Topology {
     health(&mut snapshot, "ReceiveLocation/a/json", Health::Fine);
     health(&mut snapshot, "ReceiveLocation/b/json", Health::Done);
     health(&mut snapshot, "SendPort/a/json", Health::Fine);
+    // Three incoming Streams carry eight Messages. Routing those Messages
+    // produces twelve Journeys. Only three Streams crossed the external link.
     count(&mut snapshot, "ReceiveLocation/a", Counted::Streams, 3);
+    count(&mut snapshot, "ReceiveLocation/a", Counted::Messages, 8);
+    count(&mut snapshot, "Subscription/orders", Counted::Journeys, 12);
     count(&mut snapshot, "ReceiveLocation/b", Counted::Streams, 4);
-    count(&mut snapshot, "SendPort/a", Counted::Messages, 5);
+    count(&mut snapshot, "SendPort/a", Counted::Messages, 17);
+    count(&mut snapshot, "SendPort/a", Counted::Streams, 5);
     count(&mut snapshot, "SendPort/a", Counted::Latency, 12_345);
     let mut topology = drawing(&snapshot, &[node().as_str()]);
     let (a, b) = (["a".to_string()], ["b".to_string()]);
@@ -133,6 +138,10 @@ fn each_party_is_drawn_over_its_own_transports_on_each_side() {
     );
     let delivered = link(&send, "party/receiving/two");
     assert_eq!(delivered.volume, 5);
+    for external in [one, two, delivered] {
+        assert!(external.traffic.streams);
+        assert!(!external.traffic.journeys);
+    }
     // The link a node delivers over takes the median from a document's
     // drop to its arrival there, in milliseconds; a link it takes from
     // times none (ADR-0072, amendment 2026-12-09).
@@ -220,9 +229,9 @@ fn a_party_a_send_port_names_is_drawn_by_its_name_and_the_numbered_one_over_the_
     ] {
         health(&mut snapshot, leaf, Health::Fine);
     }
-    count(&mut snapshot, "SendPort/Orders", Counted::Messages, 2);
-    count(&mut snapshot, "SendPort/Invoices", Counted::Messages, 3);
-    count(&mut snapshot, "SendPort/Stock", Counted::Messages, 4);
+    count(&mut snapshot, "SendPort/Orders", Counted::Streams, 2);
+    count(&mut snapshot, "SendPort/Invoices", Counted::Streams, 3);
+    count(&mut snapshot, "SendPort/Stock", Counted::Streams, 4);
     let transports =
         ["In", "Orders", "Invoices", "Stock"].map(|one| (one.to_string(), "file".to_string()));
     let to = |port: &str, party: &str| (port.to_string(), party.to_string());
@@ -296,12 +305,9 @@ fn a_party_a_send_port_names_is_drawn_by_its_name_and_the_numbered_one_over_the_
     );
 }
 
-/// The owner, 2026-11-12: one Party per node facing outside, numbered per
-/// side in the order the nodes stand, never by a name; and 2026-11-13, the
-/// labels TX-Party and RX-Party. Three nodes, the second receiving only and the others
-/// both: the TX-Parties sending into them are 1, 2 and 3, the RX-Parties
-/// they deliver to 1 and 2, each id naming the node it faces, so a node's
-/// own drawing and the cluster's meet.
+/// The owner's 2026-11-12/13 rule: one Party per external-facing node,
+/// numbered per side in node order, labelled TX-Party or RX-Party. With
+/// three receivers and two senders, their stable ids merge node and cluster drawings.
 #[test]
 fn each_node_facing_outside_has_a_party_of_its_own_numbered_in_the_order_given() {
     let test = test_cluster();
@@ -334,4 +340,70 @@ fn each_node_facing_outside_has_a_party_of_its_own_numbered_in_the_order_given()
     assert_eq!(party("receiving", &third), Some(format!("{RX_PARTY} 1")));
     assert_eq!(party("receiving", &second), None, "it sends nothing out");
     assert_eq!(party("receiving", &first), Some(format!("{RX_PARTY} 2")));
+}
+
+#[test]
+fn external_machines_replace_only_the_endpoints_the_environment_names_on_both_sides() {
+    use super::{External, facing_with};
+    use node::Stage;
+    let mut snapshot = Snapshot::new();
+    for leaf in ["ReceiveLocation/In", "SendPort/Out", "SendPort/Other"] {
+        health(&mut snapshot, leaf, Health::Fine);
+    }
+    let mut topology = drawing(&snapshot, &[node().as_str()]);
+    let peers = [
+        External {
+            stage: Stage::Receive,
+            endpoint: "In".to_string(),
+            name: "OutsideSender".to_string(),
+            label: "OutsideSender\nPartner One".to_string(),
+        },
+        External {
+            stage: Stage::Send,
+            endpoint: "Out".to_string(),
+            name: "OutsideReceiver".to_string(),
+            label: "OutsideReceiver\nPartner Two".to_string(),
+        },
+    ];
+    let delivered = [("Out".to_string(), "Partner Two".to_string())];
+    facing_with(
+        &snapshot,
+        &root(),
+        &[node().as_str()],
+        (&[], &delivered),
+        &peers,
+        &mut topology,
+    );
+    let named = |id: &str| {
+        topology
+            .nodes
+            .iter()
+            .find(|one| one.id == id)
+            .expect("external is drawn")
+    };
+    assert_eq!(named("party/sending/OutsideSender").label, peers[0].label);
+    assert_eq!(
+        named("party/receiving/OutsideReceiver").label,
+        peers[1].label
+    );
+    assert!(
+        !topology
+            .nodes
+            .iter()
+            .any(|one| one.id == "party/receiving/Partner Two")
+    );
+    assert!(
+        !topology
+            .nodes
+            .iter()
+            .any(|one| one.label == format!("{TX_PARTY} 1"))
+    );
+    let other = named(&format!("party/receiving/node/{}", node()));
+    let link = topology
+        .links
+        .iter()
+        .find(|one| one.to == other.id)
+        .expect("unnamed endpoint kept");
+    assert!(link.evidence.contains("Other"));
+    assert!(!link.evidence.contains("at Out;"));
 }

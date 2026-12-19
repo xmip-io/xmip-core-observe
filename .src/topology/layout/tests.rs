@@ -216,14 +216,9 @@ fn swapped_roles_swap_places_and_the_listed_order_stacks_storage() {
     );
 }
 
-/// The owner, 2026-11-25: *Also the DS2 standby node is not shown*. The
-/// Storage node standing first in the storage band is the one reporting
-/// itself the primary as it runs, whatever its place and its name; where
-/// none reports, the one listed first; where none is listed, the first the
-/// cluster declares — never the first by its name (ADR-0052, amendments
-/// 2026-11-25 and 2026-12-05).
+/// Storage roles change without moving either box.
 #[test]
-fn the_storage_node_reporting_itself_the_primary_stands_first_never_one_by_its_name() {
+fn storage_places_survive_switchover_and_follow_configuration() {
     let of = cluster(&same(), false);
     let storing: Vec<String> = of
         .iter()
@@ -252,7 +247,12 @@ fn the_storage_node_reporting_itself_the_primary_stands_first_never_one_by_its_n
             _ => None,
         };
     }
-    assert_eq!(leading(&switched), second, "reported");
+    assert_eq!(leading(&switched), first, "configured order after election");
+    let before = stands(&drawn(&of, 0));
+    let after = stands(&switched);
+    for id in &storing {
+        assert_eq!((before[id].x, before[id].y), (after[id].x, after[id].y));
+    }
 
     // None listed and none reporting: the first the cluster declares, here
     // the second by its name.
@@ -295,6 +295,7 @@ fn traffic_never_moves_a_node() {
         progress: 0.0,
         attempts: 0,
         evidence: "not configured".to_string(),
+        traffic: crate::topology::traffic::Traffic::default(),
         over: Vec::new(),
     });
     assert_eq!(layout(&quiet, CLUSTER, &[]), layout(&busy, CLUSTER, &[]));
@@ -370,4 +371,5 @@ fn a_drill_lays_out_receive_work_process_and_send_in_path_order() {
     assert_eq!(only.len(), 1, "only what is shown");
 }
 
+mod dense;
 mod map_order;

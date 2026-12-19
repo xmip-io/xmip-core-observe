@@ -1,0 +1,183 @@
+use super::*;
+
+#[test]
+fn send_subscriptions_draw_conditional_bypasses_even_with_processing_members() {
+    let members = cluster(&str::to_string);
+    let receive = alone(&members, Stage::Receive)[0].clone();
+    let send = alone(&members, Stage::Send)[0].clone();
+    let root = root();
+    let mut snapshot = Snapshot::new();
+    snapshot.record_health(record(
+        format!("{root}/node/{send}/SendPort/Deliver"),
+        Health::Fine,
+        "started",
+    ));
+    for (name, ports) in [
+        ("route", vec!["Deliver".to_string()]),
+        ("process", Vec::new()),
+    ] {
+        snapshot.record_subscription(crate::Subscription {
+            node: format!("{root}/node/{receive}"),
+            name: name.to_string(),
+            application: "Conditional routing".to_string(),
+            filter: "Kind = 'direct'".to_string(),
+            destination_nodes: Some(if ports.is_empty() {
+                Vec::new()
+            } else {
+                vec![send.clone()]
+            }),
+            send_ports: ports,
+            ..crate::Subscription::default()
+        });
+    }
+    let links = relations(&root, &members, &snapshot);
+    let bypass: Vec<_> = links
+        .iter()
+        .filter(|link| {
+            link.from == format!("node/{receive}")
+                && link.to == format!("node/{send}")
+                && link.relation == Relation::HandsWorkTo
+        })
+        .collect();
+    assert_eq!(bypass.len(), 1);
+    assert!(bypass[0].evidence.contains("no Work Process required"));
+    assert!(bypass[0].evidence.contains("Kind = 'direct'"));
+    assert_eq!(bypass[0].origin, Origin::Configured);
+    assert_eq!(bypass[0].volume, 0, "configuration invents no traffic");
+    assert!(!bypass[0].evidence.contains(" / process "));
+}
+
+#[test]
+fn pickup_counts_follow_direct_and_processed_routes_without_copying_node_totals() {
+    let members = cluster(&str::to_string);
+    let [receive, process, send] = [Stage::Receive, Stage::Process, Stage::Send]
+        .map(|stage| alone(&members, stage)[0].clone());
+    let root = root();
+    let mut snapshot = Snapshot::new();
+    for (from, to, name, picked, ports) in [
+        (&receive, &process, "approve", 7, Vec::new()),
+        (&process, &send, "approved", 5, vec!["Out".to_string()]),
+        (&receive, &send, "direct", 3, vec!["Out".to_string()]),
+        (&receive, &send, "another", 2, vec!["Other".to_string()]),
+    ] {
+        snapshot.record_subscription(crate::Subscription {
+            node: format!("{root}/node/{from}"),
+            name: name.to_string(),
+            destination_nodes: Some(vec![to.clone()]),
+            picked_up: picked,
+            payload_bytes: Some(picked * 100),
+            send_ports: ports,
+            ..crate::Subscription::default()
+        });
+    }
+    let links = relations(&root, &members, &snapshot);
+    let volume = |from: &str, to: &str| {
+        links
+            .iter()
+            .find(|link| link.from == format!("node/{from}") && link.to == format!("node/{to}"))
+            .map(|link| (link.volume, link.origin))
+    };
+    assert_eq!(volume(&receive, &process), Some((7, Origin::Both)));
+    assert_eq!(volume(&process, &send), Some((5, Origin::Both)));
+    assert_eq!(volume(&receive, &send), Some((5, Origin::Both)));
+    let direct = links
+        .iter()
+        .find(|link| link.from == format!("node/{receive}") && link.to == format!("node/{send}"))
+        .expect("configured direct route");
+    assert!(direct.traffic.journeys);
+    assert_eq!(direct.traffic.payload_bytes, Some(500));
+}
+
+#[test]
+fn pickup_with_multiple_possible_destination_nodes_is_not_duplicated() {
+    let members = cluster(&str::to_string);
+    let receive = alone(&members, Stage::Receive)[0].clone();
+    let process = alone(&members, Stage::Process)[0].clone();
+    let send = alone(&members, Stage::Send)[0].clone();
+    let root = root();
+    let mut snapshot = Snapshot::new();
+    snapshot.record_subscription(crate::Subscription {
+        node: format!("{root}/node/{receive}"),
+        name: "ambiguous".to_string(),
+        destination_nodes: Some(vec![process.clone(), send.clone()]),
+        picked_up: 9,
+        ..crate::Subscription::default()
+    });
+    let links = relations(&root, &members, &snapshot);
+    let paths: Vec<_> = links
+        .iter()
+        .filter(|link| {
+            link.from == format!("node/{receive}")
+                && [format!("node/{process}"), format!("node/{send}")].contains(&link.to)
+        })
+        .collect();
+    assert_eq!(paths.len(), 2);
+    assert!(
+        paths
+            .iter()
+            .all(|link| !link.traffic.journeys && link.traffic.payload_bytes.is_none())
+    );
+    assert!(
+        paths
+            .iter()
+            .all(|link| link.volume == 0 && link.origin == Origin::Configured)
+    );
+}
+
+#[test]
+fn explicit_bindings_replace_role_pairings_and_can_explicitly_name_no_destination() {
+    let members = cluster(&str::to_string);
+    let receive = alone(&members, Stage::Receive)[0].clone();
+    let send = alone(&members, Stage::Send)[0].clone();
+    let root = root();
+    for destinations in [vec![send.clone()], Vec::new()] {
+        let mut snapshot = Snapshot::new();
+        snapshot.record_subscription(crate::Subscription {
+            node: format!("{root}/node/{receive}"),
+            name: "route".to_string(),
+            destination_nodes: Some(destinations.clone()),
+            send_ports: vec!["Out".to_string()],
+            ..crate::Subscription::default()
+        });
+        let links = relations(&root, &members, &snapshot);
+        let paths = links
+            .iter()
+            .filter(|link| {
+                link.relation == Relation::HandsWorkTo && link.evidence.contains("routing")
+            })
+            .count();
+        assert_eq!(paths, destinations.len());
+        for link in &links {
+            if link.relation == Relation::HandsWorkTo && link.from == format!("node/{receive}") {
+                assert_eq!(link.to, format!("node/{send}"));
+            }
+        }
+    }
+}
+
+#[test]
+fn missing_placement_never_creates_role_or_same_named_port_routes() {
+    let members = cluster(&str::to_string);
+    let receive = alone(&members, Stage::Receive)[0].clone();
+    let send = alone(&members, Stage::Send)[0].clone();
+    let mut snapshot = Snapshot::new();
+    snapshot.record_health(record(
+        format!("{}/node/{send}/SendPort/Deliver", root()),
+        Health::Fine,
+        "started",
+    ));
+    snapshot.record_subscription(crate::Subscription {
+        node: format!("{}/node/{receive}", root()),
+        send_ports: vec!["Deliver".to_string()],
+        ..crate::Subscription::default()
+    });
+    let paths = relations(&root(), &members, &snapshot);
+    assert!(
+        paths
+            .iter()
+            .filter(|link| link.relation == Relation::HandsWorkTo)
+            .all(|link| listed(&members)
+                .iter()
+                .any(|storage| link.from == format!("node/{}", storage.node)))
+    );
+}

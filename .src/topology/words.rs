@@ -172,8 +172,8 @@ pub enum Pattern {
 }
 
 worded!(Pattern, SendReceive, {
-    RequestResponse => "request-response" as "Request / response",
-    SendReceive => "send-receive" as "Send → receive",
+    RequestResponse => "request-response" as "Request–Response",
+    SendReceive => "send-receive" as "Request",
     PublishConsume => "publish-consume" as "Publish → consume",
     Streaming => "streaming" as "Streaming",
     FireAndForget => "fire-and-forget" as "Fire-and-forget",
@@ -190,8 +190,12 @@ impl Pattern {
     #[must_use]
     pub const fn meaning(self) -> &'static str {
         match self {
-            Pattern::RequestResponse => "A request followed by its correlated response.",
-            Pattern::SendReceive => "One payload sent to a distinct receive or completion event.",
+            Pattern::RequestResponse => {
+                "A request answered by a correlated response Message on the same exchange."
+            }
+            Pattern::SendReceive => {
+                "A request answered with a result code, without a response Message."
+            }
             Pattern::PublishConsume => {
                 "A producer publishes to an intermediary, and a consumer takes it from there later."
             }
@@ -214,8 +218,8 @@ impl Pattern {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Relation {
     /// A node into the Storage node it writes into, as that Storage node
-    /// measured it; on a cluster's map only where no hand-over carries it
-    /// (`relate::carried`), never configured.
+    /// measured it; a configured primary link remains visible when quiet
+    /// (`relate::carried`).
     WritesInto,
     /// A node serving a stage to each serving the next, through Xmip
     /// Storage: receive to process, process to send (`relate::handed_over`).

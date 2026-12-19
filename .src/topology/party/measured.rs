@@ -11,13 +11,34 @@ use super::{Drawing, Facing, Side};
 use crate::counted::Counted;
 
 impl Drawing<'_> {
+    /// Measure Streams in either direction at just the endpoints facing this Party.
+    pub(super) fn traffic(&self, node: &str, facing: &Facing) -> crate::topology::traffic::Traffic {
+        let scopes = if self.over.is_none() && facing.whole {
+            self.side.stage().begins(node)
+        } else {
+            facing.scopes.clone()
+        };
+        let bytes = scopes.iter().try_fold(0_u64, |sum, at| {
+            self.snapshot
+                .measure(at, Counted::Bytes)
+                .map(|count| sum.saturating_add(count.value))
+        });
+        crate::topology::traffic::Traffic {
+            journeys: false,
+            streams: scopes.iter().any(|at| self.snapshot.measure(at, Counted::Streams).is_some()),
+            rate_known: false,
+            payload_bytes: bytes,
+            payload_rate: None,
+        }
+    }
+
     /// What the stage `stage` of the node at `node` counted over the Party's
     /// endpoints, each at its own scope: the whole stage's count, beneath
     /// each kind on it (`Stage::begins`), where it is reached over every one.
     pub(super) fn volume(&self, node: &str, stage: Stage, facing: &Facing) -> u64 {
         let measured = |at: &String| {
             self.snapshot
-                .measure(at, Counted::at(stage))
+                .measure(at, Counted::Streams)
                 .map_or(0, |count| count.value)
         };
         if self.over.is_none() && facing.whole {

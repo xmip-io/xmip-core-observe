@@ -27,6 +27,7 @@ pub mod history;
 pub mod naming;
 pub mod pause_state;
 pub mod pressure;
+pub mod process_lifecycle;
 pub mod publication;
 pub mod recent;
 pub mod rollup;

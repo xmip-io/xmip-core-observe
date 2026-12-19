@@ -6,22 +6,22 @@
 //!
 //! Each relation, from → to, by role:
 //!
-//! - *hands work to*: each member serving a stage → each serving the next,
-//!   through Xmip Storage ([`handed_over`]);
+//! - *hands work to*: explicit Subscription destination bindings, through
+//!   Xmip Storage; roles alone never declare a route;
 //! - *copies to*: the configured primary → each later-listed Storage node;
 //! - *operates*, *monitors*: a member declaring either → every other member.
 //!
-//! Xmip's work runs from stage to stage, receive to process to send, and
-//! the map draws it so: no line runs from a node into Storage (the owner,
-//! 2026-12-05: *The major messaging takes place from external TXs handled
-//! by Xmip going to external RXs*; *The DSs are a support service to
-//! Xmip*; ADR-0052, amendment 2026-12-05).
-//! Every hand-over still goes through Xmip Storage, and says so: written
-//! into the configured primary, the Storage node `[storage] nodes` lists
-//! first (`runtime-model.md` section 3), and which standby is asked if the
-//! primary is gone. The configured lines never move with a promotion, so
-//! after one the configured words still name the first listed, which is the
-//! truth of the configuration. Standbys are reached through *copies to*.
+//! Published Send Port subscriptions additionally declare conditional direct
+//! receive-to-send paths, even when the cluster has Work Processes. Their
+//! configured filters remain evidence, never assumed matches or traffic.
+//!
+//! Every node serving a message-path stage has configured read and write
+//! access to the Storage nodes listed by the cluster, including a node
+//! serving every stage at low latency. The combined view retains the active
+//! primary's client links, even when quiet, and standby replication
+//! (`relate::primary`; the owner, 2026-12-15: *The links shall be driven by configuration,
+//! CRE*; ADR-0052, amendment 2026-12-15). The message path's hand-overs also
+//! state the configured primary and the standby asked when it is gone.
 //! Each relation is drawn configured, its volume zero, until traffic
 //! crosses it ([`super::Topology::merge`] joins the two by
 //! [`super::link_id`]); what a Storage node measured between it and each
@@ -36,10 +36,12 @@
 //! cluster's facts, drawn wherever a cluster is.
 
 mod along;
+mod direct;
 mod link;
+mod primary;
 mod riding;
 
-pub use along::{handed, handed_over};
+pub use along::handed;
 pub use riding::carried;
 
 use node::{Capability, NodeRole, Stage};
@@ -116,18 +118,29 @@ pub fn listed(members: &[Member]) -> Vec<&Member> {
 /// member relates to another.
 #[must_use]
 pub fn relations(root: &str, members: &[Member], snapshot: &Snapshot) -> Vec<TopologyLink> {
+    relations_from(root, members, &Beneath::of(snapshot))
+}
+
+/// Relate members through an assembly's existing health index.
+#[must_use]
+pub fn relations_from(root: &str, members: &[Member], beneath: &Beneath<'_>) -> Vec<TopologyLink> {
+    let snapshot = beneath.snapshot();
     let listed = listed(members);
     let storing = !listed.is_empty();
     if !storing && !members.iter().any(|member| operating(member).is_some()) {
         return Vec::new();
     }
-    let beneath = Beneath::of(snapshot);
-    let relating = Relating::new(root, members, listed, &beneath);
+    let relating = Relating::new(root, members, listed, beneath);
     let mut links = Vec::new();
-    if let Some(primary) = relating.listed.first() {
-        for ends in handed_over(members) {
-            links.push(relating.hand_over(ends, primary));
+    for member in members.iter().filter(|member| {
+        !member.declares(NodeRole::Storage) && Stage::ALL.iter().any(|stage| member.serves(*stage))
+    }) {
+        for storage in &relating.listed {
+            links.extend(relating.storage(member, storage));
         }
+    }
+    if let Some(primary) = relating.listed.first() {
+        direct::append(root, members, snapshot, &relating, &mut links);
         for standby in relating.listed.iter().skip(1) {
             links.push(relating.copies(primary, standby));
         }

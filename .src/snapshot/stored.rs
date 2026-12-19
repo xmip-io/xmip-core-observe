@@ -13,6 +13,20 @@ use crate::failed_message::FailedMessages;
 use crate::work_process_instance::WorkProcessInstances;
 
 impl Snapshot {
+    /// Record a Storage-backed population separately from a host's Instance window.
+    pub fn record_process_population(
+        &mut self,
+        population: crate::process_lifecycle::ProcessPopulation,
+    ) {
+        self.process_populations.replace(ByKey(population));
+    }
+
+    /// Configured populations as observed through monitoring or Storage nodes.
+    pub fn process_populations(
+        &self,
+    ) -> impl Iterator<Item = &crate::process_lifecycle::ProcessPopulation> {
+        self.process_populations.iter().map(|kept| &kept.0)
+    }
     /// Record one Message a node's Dead Message Queue keeps. Replaces what
     /// was there for that node and place.
     pub fn record_dead_message(&mut self, dead: DeadMessage) {
@@ -64,6 +78,9 @@ impl Snapshot {
     /// Each of these tables of `from` copied into this snapshot, as
     /// [`Snapshot::merge`] copies every table.
     pub(super) fn merge_stored(&mut self, from: &Self) {
+        for population in from.process_populations() {
+            self.record_process_population(population.clone());
+        }
         for dead in from.dead_messages() {
             self.record_dead_message(dead.clone());
         }

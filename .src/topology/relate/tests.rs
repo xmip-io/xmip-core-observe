@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use configure::fixture::test_cluster;
 use node::{NodeRole, Stage};
 
-use super::{Member, handed, handed_over, listed, relations};
+use super::{Member, handed, listed, relations};
 use crate::health::Health;
 use crate::snapshot::{HealthRecord, Snapshot};
 use crate::topology::{Origin, Relation, TopologyLink};
@@ -71,25 +71,31 @@ fn alone(members: &[Member], stage: Stage) -> Vec<String> {
 /// TXs handled by Xmip going to external RXs*. Work is handed over
 /// from stage to stage — each receiving node to the work-processing node,
 /// which hands to each sending node — the node serving every stage keeping
-/// its own; no line
-/// runs into Storage but what the primary copies to its standby and the
-/// operation band's, and each hand-over says the primary it is written into.
+/// its own. Every stage node also has configured access to Storage, even
+/// before anything crosses it (ADR-0052, amendment 2026-12-15).
 #[test]
-fn work_is_handed_over_stage_to_stage_and_no_line_runs_into_storage() {
+fn roles_declare_storage_access_but_never_message_routes() {
     let members = cluster(&|name| name.to_string());
     let links = relations(&root(), &members, &Snapshot::new());
     let said = related(&links);
     let storing = listed(&members);
     let (primary, standbys) = (storing[0].node.as_str(), &storing[1..]);
     let mut expected: BTreeSet<(String, String, Relation)> = BTreeSet::new();
-    for (from, to) in [
-        (Stage::Receive, Stage::Process),
-        (Stage::Process, Stage::Send),
-    ] {
-        for sender in alone(&members, from) {
-            for receiver in alone(&members, to) {
-                expected.insert((sender.clone(), receiver, Relation::HandsWorkTo));
-            }
+    for storage in &storing {
+        for member in members.iter().filter(|member| {
+            !member.declares(NodeRole::Storage)
+                && Stage::ALL.iter().any(|stage| member.serves(*stage))
+        }) {
+            expected.insert((
+                storage.node.clone(),
+                member.node.clone(),
+                Relation::HandsWorkTo,
+            ));
+            assert!(said.contains(&(
+                member.node.clone(),
+                storage.node.clone(),
+                Relation::WritesInto
+            )));
         }
     }
     let handed: BTreeSet<(String, String, Relation)> = said
@@ -107,7 +113,9 @@ fn work_is_handed_over_stage_to_stage_and_no_line_runs_into_storage() {
             !stores
                 || matches!(
                     relation,
-                    Relation::CopiesTo
+                    Relation::WritesInto
+                        | Relation::HandsWorkTo
+                        | Relation::CopiesTo
                         | Relation::Operates
                         | Relation::Monitors
                         | Relation::OperatesAndMonitors
@@ -116,10 +124,12 @@ fn work_is_handed_over_stage_to_stage_and_no_line_runs_into_storage() {
             relation.name()
         );
     }
-    for link in links
-        .iter()
-        .filter(|link| link.relation == Relation::HandsWorkTo)
-    {
+    for link in links.iter().filter(|link| {
+        link.relation == Relation::HandsWorkTo
+            && !storing
+                .iter()
+                .any(|storage| link.from == format!("node/{}", storage.node))
+    }) {
         assert!(
             link.evidence
                 .contains(&format!("through Xmip Storage, written into {primary}")),
@@ -236,6 +246,16 @@ fn record(scope: String, health: Health, evidence: &str) -> HealthRecord {
     }
 }
 
+fn configured_route(snapshot: &mut Snapshot, from: &str, to: &str) {
+    snapshot.record_subscription(crate::Subscription {
+        node: format!("{}/node/{from}", root()),
+        name: format!("Configured route to {to}"),
+        destination_nodes: Some(vec![to.to_string()]),
+        filter: "configured test condition".to_string(),
+        ..crate::Subscription::default()
+    });
+}
+
 /// The configured words name the first listed whatever was promoted, an
 /// idle work-processing node's hand-over says nothing is placed on it, and a
 /// node that cannot reach Storage has troubled hand-overs, saying why.
@@ -249,6 +269,8 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
     let (processing, receiving, sending) =
         (processing.as_str(), receiving.as_str(), sending.as_str());
     let mut snapshot = Snapshot::new();
+    configured_route(&mut snapshot, receiving, processing);
+    configured_route(&mut snapshot, processing, sending);
     let at = |name: &str, leaf: &str| format!("{}/node/{name}/{leaf}", root());
     snapshot.record_health(record(at(standby, "storage"), Health::Fine, "primary of 2"));
     snapshot.record_health(record(
@@ -271,7 +293,7 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
     };
     let idle = line(processing, sending, Relation::HandsWorkTo);
     assert!(
-        idle.evidence.contains("Work Process: none placed"),
+        idle.evidence.contains("Work Process: Configured route to"),
         "{}",
         idle.evidence
     );
@@ -285,7 +307,7 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
     assert_eq!(troubled.state, Health::Done);
     assert!(
         troubled.evidence.contains("Receive: In")
-            && troubled.evidence.ends_with("no Storage node answers"),
+            && troubled.evidence.contains("no Storage node answers"),
         "{}",
         troubled.evidence
     );
@@ -296,26 +318,6 @@ fn the_configured_primary_holds_through_a_promotion_and_a_line_says_its_ends_tro
                 || link.relation != Relation::HandsWorkTo),
         "nothing is handed to the standby the snapshot says was promoted"
     );
-}
-
-/// Where no member processes but one serving every stage, work is handed
-/// from receiving straight to sending; a member serving every stage hands
-/// nothing over and is handed nothing.
-#[test]
-fn with_nothing_processing_receiving_hands_to_sending_and_the_combined_lane_keeps_its_own() {
-    let test = test_cluster();
-    let name = |at: usize| test.node(at).name.clone();
-    let members = [
-        Member::new(&name(0), &[NodeRole::Receiving], None),
-        Member::new(&name(1), &[NodeRole::Sending], None),
-        Member::new(&name(2), &Stage::ALL.map(NodeRole::serving), None),
-    ];
-    let pairs: Vec<(&str, &str)> = handed_over(&members)
-        .into_iter()
-        .map(|(from, to)| (from.node.as_str(), to.node.as_str()))
-        .collect();
-    assert_eq!(pairs, [(name(0).as_str(), name(1).as_str())]);
-    assert_eq!(handed_over(&[]), [] as [(&Member, &Member); 0]);
 }
 
 #[test]
@@ -335,4 +337,5 @@ fn work_is_handed_from_each_that_receives_to_each_that_processes_and_on() {
     assert_eq!(handed(&[]), [] as [(String, Stage, String, Stage); 0]);
 }
 
+mod direct;
 mod riding;

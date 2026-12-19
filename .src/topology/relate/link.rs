@@ -164,6 +164,30 @@ impl<'a> Relating<'a> {
         self.link((primary, standby), relation, over, said)
     }
 
+    /// The configured access to one Storage node, in both directions.
+    pub(super) fn storage(&self, member: &Member, storage: &Member) -> [TopologyLink; 2] {
+        [
+            self.link(
+                (member, storage),
+                Relation::WritesInto,
+                (Pattern::PublishConsume, XMIP_STORAGE),
+                format!(
+                    "{} writes into {} over configured Xmip Storage",
+                    member.node, storage.node
+                ),
+            ),
+            self.link(
+                (storage, member),
+                Relation::HandsWorkTo,
+                (Pattern::PublishConsume, XMIP_STORAGE),
+                format!(
+                    "{} hands work to {} over configured Xmip Storage",
+                    storage.node, member.node
+                ),
+            ),
+        ]
+    }
+
     /// A relation over the operate listener from `member` to `other`.
     pub(super) fn operate(
         &self,
@@ -227,6 +251,7 @@ impl<'a> Relating<'a> {
             progress: 0.0,
             attempts: 0,
             evidence,
+            traffic: crate::topology::traffic::Traffic::default(),
             over: Vec::new(),
         }
     }

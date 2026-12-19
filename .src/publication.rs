@@ -28,6 +28,7 @@
 //! knows; a topology word falls back as [`crate::topology`] says. A file that
 //! is not this shape at all is refused whole.
 
+mod beneath;
 mod document;
 
 use std::io;
@@ -72,6 +73,8 @@ pub struct Publication {
     /// The Instances of each Work Process the nodes beneath `node` run: the
     /// newest of each, and the Messages that failed in its queue.
     pub work_process_instances: Vec<WorkProcessInstances>,
+    /// Durable lifecycle facts independent of the execution hosts' publications.
+    pub process_populations: Vec<crate::process_lifecycle::ProcessPopulation>,
     /// The crossings the nodes beneath `node` attempted across the firewall.
     pub crossings: Vec<Crossing>,
     /// How its cluster is named for a person, when the publisher says.
@@ -102,6 +105,7 @@ impl Publication {
             dead_messages: snapshot.dead_messages().cloned().collect(),
             failed_messages: snapshot.failed_messages().cloned().collect(),
             work_process_instances: snapshot.work_process_instances().cloned().collect(),
+            process_populations: snapshot.process_populations().cloned().collect(),
             crossings: snapshot.crossings().cloned().collect(),
             naming: None,
             run: None,
@@ -183,6 +187,7 @@ impl Publication {
             dead_messages: self.dead_messages.clone(),
             failed_messages: self.failed_messages.clone(),
             work_process_instances: self.work_process_instances.clone(),
+            process_populations: self.process_populations.clone(),
             crossings: self.crossings.clone(),
             ..Self::default()
         }
@@ -194,6 +199,9 @@ impl Publication {
     #[must_use]
     pub fn into_snapshot(self) -> Snapshot {
         let mut snapshot = Snapshot::new();
+        for population in self.process_populations {
+            snapshot.record_process_population(population);
+        }
         for record in self.records {
             snapshot.record_health(record);
         }

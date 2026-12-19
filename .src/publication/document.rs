@@ -40,6 +40,8 @@ pub(super) struct View<'a> {
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     work_process_instances: &'a [WorkProcessInstances],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    process_populations: &'a [crate::process_lifecycle::ProcessPopulation],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
     crossings: &'a [Crossing],
     #[serde(skip_serializing_if = "Option::is_none")]
     cluster: Option<&'a Naming>,
@@ -65,6 +67,7 @@ impl<'a> View<'a> {
             dead_messages: &publication.dead_messages,
             failed_messages: &publication.failed_messages,
             work_process_instances: &publication.work_process_instances,
+            process_populations: &publication.process_populations,
             crossings: &publication.crossings,
             cluster: publication.naming.as_ref(),
             run: publication.run.as_ref(),
@@ -130,6 +133,8 @@ pub(super) struct Document {
     #[serde(default)]
     work_process_instances: Vec<WorkProcessInstances>,
     #[serde(default)]
+    process_populations: Vec<crate::process_lifecycle::ProcessPopulation>,
+    #[serde(default)]
     crossings: Vec<Crossing>,
     #[serde(default)]
     cluster: Option<Naming>,
@@ -175,6 +180,7 @@ impl Document {
             dead_messages: self.dead_messages,
             failed_messages: self.failed_messages,
             work_process_instances: self.work_process_instances,
+            process_populations: self.process_populations,
             crossings: self.crossings,
             naming: self.cluster.filter(Naming::said),
             run: self.run,

@@ -7,7 +7,7 @@ use super::{Band, Column, PARTY_GAP, Place, TopologyNode, fraction, place};
 
 /// Each Party beside what it faces: one that sends into the cluster to the
 /// left, one delivered to on the right, at the mean height of the things its
-/// lines reach, and never nearer another of its side than [`PARTY_GAP`].
+/// lines reach, with [`PARTY_GAP`] spacing reduced when the count requires it.
 /// The lines and places are each read once, whatever the count of Parties.
 pub(super) fn beside(
     parties: &[&TopologyNode],
@@ -54,10 +54,44 @@ pub(super) fn beside(
     for column in [Column::TxParty, Column::RxParty] {
         apart(&mut sides, column);
     }
+    if parties.len() > 16 {
+        for column in [Column::TxParty, Column::RxParty] {
+            compact(&mut sides, column);
+        }
+    }
     sides
 }
 
-/// The Parties of one side kept [`PARTY_GAP`] apart, top to bottom, as
+/// Dense external sides use up to three columns rather than one long tower.
+/// Facing height orders the rows, keeping related machines near each other.
+fn compact(sides: &mut [Place], column: Column) {
+    let mut side: Vec<&mut Place> = sides
+        .iter_mut()
+        .filter(|one| one.column == column)
+        .collect();
+    side.sort_by(|one, other| {
+        one.y
+            .total_cmp(&other.y)
+            .then_with(|| one.id.cmp(&other.id))
+    });
+    let columns = side.len().div_ceil(8).clamp(1, 3);
+    let rows = side.len().div_ceil(columns);
+    for (index, one) in side.into_iter().enumerate() {
+        let across = fraction(index % columns) * 0.085;
+        one.x = if column == Column::TxParty {
+            across
+        } else {
+            1.0 - across
+        };
+        one.y = if rows <= 1 {
+            0.4
+        } else {
+            0.85 * fraction(index / columns) / fraction(rows - 1)
+        };
+    }
+}
+
+/// The Parties of one side kept apart, up to [`PARTY_GAP`], top to bottom, as
 /// near where each would stand as they may be — a run pushed apart stays
 /// centered on where its Parties would stand — and inside the unit square.
 fn apart(sides: &mut [Place], column: Column) {
@@ -71,17 +105,24 @@ fn apart(sides: &mut [Place], column: Column) {
             .then_with(|| one.id.cmp(&other.id))
     });
     let wanted: f64 = side.iter().map(|one| one.y).sum::<f64>() / fraction(side.len().max(1));
+    let gap = PARTY_GAP.min(1.0 / fraction(side.len().saturating_sub(1).max(1)));
     for index in 1..side.len() {
-        let floor = side[index - 1].y + PARTY_GAP;
+        let floor = side[index - 1].y + gap;
         if side[index].y < floor {
             side[index].y = floor;
         }
+    }
+    if let Some(last) = side.last_mut() {
+        last.y = last.y.min(1.0);
+    }
+    for index in (0..side.len().saturating_sub(1)).rev() {
+        side[index].y = side[index].y.min(side[index + 1].y - gap);
     }
     let now: f64 = side.iter().map(|one| one.y).sum::<f64>() / fraction(side.len().max(1));
     let first = side.first().map_or(0.0, |first| first.y);
     let last = side.last().map_or(0.0, |last| last.y);
     let up = (now - wanted).min(first).max(last - 1.0);
     for one in &mut side {
-        one.y -= up;
+        one.y = (one.y - up).clamp(0.0, 1.0);
     }
 }

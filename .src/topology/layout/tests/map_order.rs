@@ -24,10 +24,9 @@ fn middle(places: &[&Place]) -> f64 {
 /// the sending nodes on the path, left to right, the work-processing node
 /// centered between them; the combined lane below; Xmip Storage at the
 /// bottom, the primary and its standby halving the row beneath the path; and
-/// the links stage to stage, receiving to work processing to sending, none
-/// ending at
-/// Storage but what the primary copies to its standby and the operation
-/// band's (the owner, 2026-12-05: *Xmip in center and its RX, EX and TXs*;
+/// the links stage to stage, receiving to work processing to sending, with
+/// configured storage access also visible (amendment 2026-12-15). The owner,
+/// 2026-12-05: *Xmip in center and its RX, EX and TXs*;
 /// ADR-0052, amendment 2026-12-05). Run with `--nocapture`, it says where
 /// each node stands.
 #[test]
@@ -104,23 +103,24 @@ fn the_reference_environment_stands_as_its_map() {
             && (standby.x - 0.7).abs() < 1e-9,
         "the primary and its standby halve the row: {primary:?} {standby:?}"
     );
-    let expected = processing.len() * (receiving.len() + sending.len());
     assert_eq!(
         handed_over(&topology, &places),
-        expected,
-        "each receiving and sending node to the work-processing node"
+        0,
+        "node roles alone do not configure any message route"
     );
 }
 
 /// How many of `topology`'s links, standing at `places`, hand work over:
 /// each stage to stage, receiving to work processing to sending, and no
-/// link into Storage but a copy or the operation band's.
+/// configured storage access visible beside the hand-overs.
 fn handed_over(topology: &Topology, places: &BTreeMap<String, Place>) -> usize {
     let band = |id: &str| places.get(id).map(|place| (place.band, place.column));
     let mut handed = 0;
     for link in &topology.links {
         let ends = (band(&link.from), band(&link.to));
-        if link.relation == Relation::HandsWorkTo {
+        if link.relation == Relation::HandsWorkTo
+            && ends.0.is_none_or(|(band, _)| band != Band::Storage)
+        {
             handed += 1;
             assert!(
                 matches!(
@@ -144,7 +144,9 @@ fn handed_over(topology: &Topology, places: &BTreeMap<String, Place>) -> usize {
             !stored
                 || matches!(
                     link.relation,
-                    Relation::CopiesTo
+                    Relation::WritesInto
+                        | Relation::HandsWorkTo
+                        | Relation::CopiesTo
                         | Relation::Operates
                         | Relation::Monitors
                         | Relation::OperatesAndMonitors

@@ -8,7 +8,7 @@ mod search;
 use node::{NodeRole, Scope, Stage};
 
 use super::{Band, Column, Place};
-use crate::topology::{NodeKind, StorageStanding, TopologyNode};
+use crate::topology::{NodeKind, TopologyNode};
 use beside::beside;
 use rows::Rows;
 use search::operation;
@@ -22,7 +22,7 @@ const SPREAD: f64 = 0.15;
 /// Reference Environment map draws its Storage row beneath the path.
 const STORAGE: (f64, f64) = (0.1, 0.8);
 
-/// How far apart two Parties of one side stand down it, at least.
+/// Preferred spacing down a side, reduced to keep dense profiles in bounds.
 const PARTY_GAP: f64 = 0.12;
 
 /// Where each thing of a cluster stands: its nodes by their roles, the
@@ -37,7 +37,6 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
         .iter()
         .map(|thing| (*thing, thing.declared()))
         .collect();
-    let primary = primary(&declared);
     let mut stood: Vec<(&TopologyNode, Band, Column, f64)> = declared
         .iter()
         .map(|(thing, roles)| {
@@ -45,15 +44,13 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
             (*thing, band, column, x)
         })
         .collect();
-    // The primary first in the storage band, the only band it stands in.
-    let later = |thing: &TopologyNode| Some(thing.id.as_str()) != primary;
+    // Stable sort preserves declaration order when a store has no configured place.
     stood.sort_by(|one, other| {
-        (one.1, one.2, later(one.0), listed(one.0)).cmp(&(
-            other.1,
-            other.2,
-            later(other.0),
-            listed(other.0),
-        ))
+        if one.1 == Band::Storage && other.1 == Band::Storage {
+            return (one.0.place.is_none(), one.0.place)
+                .cmp(&(other.0.place.is_none(), other.0.place));
+        }
+        (one.1, one.2, listed(one.0)).cmp(&(other.1, other.2, listed(other.0)))
     });
     let rows = Rows::of(&stood);
     let mut fixed: Vec<Place> = Vec::new();
@@ -81,6 +78,11 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
         .collect();
     let y = rows.y(Band::Operation, 0, 1);
     let mut places = operation(fixed, (&operating, y), lines);
+    if parties.len() > 16 {
+        for one in &mut places {
+            one.x = 0.2 + 0.6 * one.x;
+        }
+    }
     places.extend(beside(&parties, &places, lines));
     places
 }
@@ -127,28 +129,6 @@ fn listed(thing: &TopologyNode) -> (bool, Option<u32>, &[u8], &[u8]) {
         thing.scope.as_bytes(),
         thing.id.as_bytes(),
     )
-}
-
-/// The Storage node standing first in the storage band, of those
-/// `declared`: the one that reports itself the primary as it runs
-/// ([`TopologyNode::standing`]); where none does, the one `[storage] nodes`
-/// lists first; where none is listed, the first drawn, as the cluster
-/// declares them. Never by a name: until 2026-11-25 the first by its
-/// scope's bytes stood there where no place was said (the owner,
-/// 2026-11-25: *Also the DS2 standby node is not shown*).
-fn primary<'a>(declared: &[(&'a TopologyNode, Vec<NodeRole>)]) -> Option<&'a str> {
-    let storing = || {
-        declared
-            .iter()
-            .filter(|(_, roles)| roles.contains(&NodeRole::Storage))
-            .map(|(thing, _)| *thing)
-    };
-    let by_place = |thing: &&TopologyNode| (thing.place.is_none(), thing.place);
-    storing()
-        .filter(|thing| thing.standing == Some(StorageStanding::Primary))
-        .min_by_key(by_place)
-        .or_else(|| storing().min_by_key(by_place))
-        .map(|thing| thing.id.as_str())
 }
 
 /// The band, the column and where across a node declaring `roles` stands —

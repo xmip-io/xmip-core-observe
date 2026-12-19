@@ -8,6 +8,11 @@ and nothing else (ADR-0027 clause 6).
 Observation is near-real-time and never synchronous: Receive, Process and
 Send never wait for it. It is not the durable record — audit is.
 
+`Publication::beneath` projects a gathered publication onto one node or scope
+through the execution tree's scope rule. Reports use it to read the selected
+cluster's published figures without including another node or querying a local
+node with the same name.
+
 Health is a mood — Fine, Paused, Working, Stressed, Exhausted, Done, with
 Holding the rollup a parent shows (ADR-0041) — and `Health` is where each is
 named once: its word (`word`, and `named` back from it), the name of the
@@ -18,6 +23,22 @@ severity, then the scope). `Counted` is what a count counts, with its word
 and the kind each stage of the message path counts (`at`).
 
 ## The publication
+
+Topology includes conditional direct receive-to-send hand-overs from published
+Send Port subscriptions and their expanded groups. A Work Process is optional;
+the link retains the configured filter and carries no invented traffic.
+Only published destination-node bindings establish message routes. Missing
+metadata never creates a role-based mesh or a same-named-port fallback.
+The filters still express configured conditional paths, not measured traffic.
+Cluster assembly shares one health-scope index. Its window reuses drawing bindings
+while the configuration and record scopes are unchanged, reading live moods and
+evidence each time. Changes to cluster scope, members, roles, Storage placement,
+capability declarations, endpoints or Subscription names rebuild those bindings.
+External layout adapts to dense sides with multiple columns inside the unit
+square. These rules do not recognize cluster names or cluster types.
+MRE (15 incoming and 20 outgoing machines) and SRE (one message
+server with separate storage) exercise these rules through configuration-only
+previews in the System Tests.
 
 A publication is a snapshot as the file a surface reads: `Publication`
 writes it (`whole`: every count at the scope it was recorded at, so a
@@ -90,24 +111,21 @@ node on each side over the rest, labelled *TX-Party 1, 2, …* sending in and
 stand — linked with what the stage counted. The System Tests' roll and a running node (the
 runtime's `Running::publication`, which `xmip-service` writes) both draw
 through them, and each states its drawing over a window of its own.
+Where a binding names an external machine, `party::facing_with` draws that
+machine over its bound endpoints on either side, with its associated Parties
+on the second line of its label (ADR-0052, amendment 2026-12-15).
 
-How the cluster's nodes are related is `topology::relate`, by role and the
-order of `[storage] nodes` and never by a name, as the Reference
-Environment map draws it (ADR-0052, amendment 2026-12-05): work is handed
-from stage to stage, each node serving a stage *hands work to* each serving
-the next — receiving to work processing, work processing to sending, or
-receiving to sending where nothing but the combined lane processes — through Xmip
-Storage, the line saying the configured primary it is written into and the
-standby asked if that one is gone (`relate::handed_over`); the first listed
-*copies to* each later-listed one; a node declaring operational or
-monitoring *operates* or *monitors* every other — each configured until
-traffic crosses it (`topology::Relation`; ADR-0052 and ADR-0056, amendments
-2026-11-13). No line runs into Storage but the copy and the operation
-lines: what a Storage node measured, *writes into* and *hands work to*
-between it and each node, rides the hand-overs at that node
-(`relate::carried`, which both gatherers ask before their window states
-what moved), and stays drawn only where no hand-over reaches the node, a
-node serving every stage in the combined lane. Every link is named by one rule,
+The cluster's message routes come from published Subscription destination
+bindings, through `topology::relate`. Neither roles nor matching port names
+establish a route. Configured routes remain visible when idle, including direct
+Receive-to-Send routing and Work Process outputs. Storage relationships follow
+the configured membership and primary election. Each message-path node keeps read and write links
+to the active primary, including processing-only and combined-stage nodes.
+`relate::primary` uses the reported primary, falling back to configured order;
+standby client links are omitted, while replication remains visible.
+Measured storage traffic stays on these physical links. `relate::carried` adds
+storage diagnostics to route evidence without supplying Journey counts or rates.
+Every link is named by one rule,
 `topology::link_id(from, to, relation)`, so a configured relation and the
 traffic observed over it merge into one line, configured and observed
 (`Origin::joined`). Where each thing stands on the map is
@@ -122,7 +140,7 @@ Storage node in the middle of an equal share of the row, the primary first
 (`StorageStanding`), else the first listed, else the first declared — and
 its standbys to its right; never by traffic, never by a name.
 Its tests hold the Reference Environment to the map — the bands top to
-bottom, the columns, the links stage to stage and none into Storage — a
+bottom, the columns, the stage hand-overs and primary storage access — a
 renamed cluster to the same bands and columns, swapped roles to swapped
 places, and every line clear of the things it does not join, which the
 Reference Environment's operation lines are not (open problem 250). A
