@@ -19,8 +19,7 @@
 //! access to the Storage nodes listed by the cluster, including a node
 //! serving every stage at low latency. The combined view retains the active
 //! primary's client links, even when quiet, and standby replication
-//! (`relate::primary`; the owner, 2026-12-15: *The links shall be driven by configuration,
-//! CRE*; ADR-0052, amendment 2026-12-15). The message path's hand-overs also
+//! (`relate::primary`; configuration determines the links; ADR-0052, amendment 2026-12-15). The message path's hand-overs also
 //! state the configured primary and the standby asked when it is gone.
 //! Each relation is drawn configured, its volume zero, until traffic
 //! crosses it ([`super::Topology::merge`] joins the two by

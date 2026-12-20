@@ -24,10 +24,14 @@ pub(super) fn access(topology: &mut Topology) {
     }
     // A disconnected pair still has a configured replication path. During
     // an election neither end can report a current rate or direction.
-    for link in topology.links.iter_mut().filter(|link| link.relation == Relation::CopiesTo) {
-        let failed = stores.iter().any(|node| {
-            (node.id == link.from || node.id == link.to) && node.state == Health::Done
-        });
+    for link in topology
+        .links
+        .iter_mut()
+        .filter(|link| link.relation == Relation::CopiesTo)
+    {
+        let failed = stores
+            .iter()
+            .any(|node| (node.id == link.from || node.id == link.to) && node.state == Health::Done);
         if failed {
             link.state = Health::Done;
         }
@@ -44,9 +48,7 @@ pub(super) fn access(topology: &mut Topology) {
     let storing = |id: &str| stores.iter().any(|node| node.id == id);
     topology.links.retain(|link| match link.relation {
         Relation::WritesInto if storing(&link.to) => active.contains(&link.to.as_str()),
-        Relation::HandsWorkTo if storing(&link.from) => {
-            active.contains(&link.from.as_str())
-        }
+        Relation::HandsWorkTo if storing(&link.from) => active.contains(&link.from.as_str()),
         Relation::CopiesTo if storing(&link.from) && storing(&link.to) => {
             active.is_empty()
                 || (active.contains(&link.from.as_str())
@@ -90,16 +92,22 @@ mod tests {
     use crate::snapshot::Snapshot;
     use crate::topology::{draw, relate};
 
+    fn member(place: usize) -> String {
+        let cluster = configure::fixture::test_cluster();
+        format!("node/{}", cluster.node(place).name)
+    }
+
     fn configured() -> Topology {
+        let cluster = configure::fixture::test_cluster();
         let members = [
-            relate::Member::new("z-first", &[NodeRole::Storage], Some(0)),
-            relate::Member::new("a-second", &[NodeRole::Storage], Some(1)),
-            relate::Member::new("worker", &[NodeRole::Receiving], None),
+            relate::Member::new(&cluster.node(1).name, &[NodeRole::Storage], Some(0)),
+            relate::Member::new(&cluster.node(0).name, &[NodeRole::Storage], Some(1)),
+            relate::Member::new(&cluster.node(2).name, &[NodeRole::Receiving], None),
         ];
         let snapshot = Snapshot::new();
         Topology {
-            nodes: draw::members(&snapshot, "xmip:///Example", &members),
-            links: relate::relations("xmip:///Example", &members, &snapshot),
+            nodes: draw::members(&snapshot, &cluster.scope(), &members),
+            links: relate::relations(&cluster.scope(), &members, &snapshot),
             ..Topology::default()
         }
     }
@@ -120,8 +128,8 @@ mod tests {
         assert_eq!(
             client_ends(&topology),
             [
-                ("node/worker", "node/z-first"),
-                ("node/z-first", "node/worker"),
+                (member(2).as_str(), member(1).as_str()),
+                (member(1).as_str(), member(2).as_str()),
             ]
         );
         assert!(
@@ -147,7 +155,10 @@ mod tests {
             link.rate = 42.0;
         }
         access(&mut topology);
-        let mut copies = topology.links.iter().filter(|link| link.relation == Relation::CopiesTo);
+        let mut copies = topology
+            .links
+            .iter()
+            .filter(|link| link.relation == Relation::CopiesTo);
         let path = copies.next().expect("replication remains visible");
         assert_eq!(path.state, Health::Done);
         assert!(path.rate.abs() < f64::EPSILON);
@@ -166,16 +177,21 @@ mod tests {
         access(&mut topology);
         assert_eq!(client_ends(&topology).len(), 4);
         assert!(topology.links.iter().all(|link| link.volume == 0));
-        assert!(topology.links.iter().all(|link| link.relation != Relation::CopiesTo));
+        assert!(
+            topology
+                .links
+                .iter()
+                .all(|link| link.relation != Relation::CopiesTo)
+        );
     }
 
     #[test]
     fn the_reported_primary_overrides_order_without_creating_traffic() {
         let mut topology = configured();
         for node in &mut topology.nodes {
-            node.standing = match node.id.as_str() {
-                "node/z-first" => Some(StorageStanding::Standby),
-                "node/a-second" => Some(StorageStanding::Primary),
+            node.standing = match node.place {
+                Some(0) => Some(StorageStanding::Standby),
+                Some(1) => Some(StorageStanding::Primary),
                 _ => None,
             };
         }
@@ -183,8 +199,8 @@ mod tests {
         assert_eq!(
             client_ends(&topology),
             [
-                ("node/worker", "node/a-second"),
-                ("node/a-second", "node/worker"),
+                (member(2).as_str(), member(0).as_str()),
+                (member(0).as_str(), member(2).as_str()),
             ]
         );
         assert!(topology.links.iter().all(|link| link.volume == 0));
@@ -195,7 +211,7 @@ mod tests {
             .expect("configured replication");
         assert_eq!(
             (&*copied.from, &*copied.to),
-            ("node/a-second", "node/z-first")
+            (member(0).as_str(), member(1).as_str())
         );
     }
 }

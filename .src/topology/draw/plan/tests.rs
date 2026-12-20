@@ -71,7 +71,7 @@ fn a_reused_plan_reads_current_moods_and_rebuilds_for_each_shape_input() {
     same(
         &mut plan,
         &Snapshot::new(),
-        "xmip:///another-configuration",
+        &format!("xmip:///{}", cluster.other()),
         &members,
     );
     same(&mut plan, &snapshot, &root, &members);
