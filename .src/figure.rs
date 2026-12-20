@@ -120,7 +120,7 @@ const fn pressed(
 }
 
 /// Every figure, in the order an export writes them.
-pub const FIGURES: [Figure; 21] = [
+pub const FIGURES: [Figure; 25] = [
     Figure {
         segments: &["xmip", "health"],
         unit: "{mood}",
@@ -270,6 +270,34 @@ pub const FIGURES: [Figure; 21] = [
          an hour; zero where it did not grow.",
         Kind::Gauge,
         Counted::Growth,
+    ),
+    counted(
+        &["xmip", Counted::RetryAttempts.word()],
+        "{attempt}",
+        "Send passes actually retried after a previous attempt.",
+        Kind::Window,
+        Counted::RetryAttempts,
+    ),
+    counted(
+        &["xmip", Counted::RetrySuccesses.word()],
+        "{delivery}",
+        "Retried send passes that delivered the Message.",
+        Kind::Window,
+        Counted::RetrySuccesses,
+    ),
+    counted(
+        &["xmip", Counted::RetryOldestMs.word()],
+        "ms",
+        "Age in milliseconds of the oldest known pending retry.",
+        Kind::Gauge,
+        Counted::RetryOldestMs,
+    ),
+    counted(
+        &["xmip", Counted::PublisherStartedNs.word()],
+        "ns",
+        "Unix time in nanoseconds when the node started its counters.",
+        Kind::Gauge,
+        Counted::PublisherStartedNs,
     ),
 ];
 

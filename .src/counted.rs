@@ -62,6 +62,14 @@ pub enum Counted {
     /// started, in bytes an hour; zero where it did not grow, and none
     /// before time has passed since the node first measured it.
     Growth,
+    /// Send passes actually retried after a previous attempt.
+    RetryAttempts,
+    /// Retried send passes that delivered the Message.
+    RetrySuccesses,
+    /// Age in milliseconds of the oldest known pending retry.
+    RetryOldestMs,
+    /// Unix time in nanoseconds when the node started its counters.
+    PublisherStartedNs,
 }
 
 /// How a figure of many scopes reads at the scope above them: what
@@ -110,7 +118,7 @@ impl Rollup {
 
 impl Counted {
     /// Every kind, in the order a publication lists them.
-    pub const ALL: [Counted; 19] = [
+    pub const ALL: [Counted; 23] = [
         Counted::Streams,
         Counted::Messages,
         Counted::Journeys,
@@ -130,6 +138,10 @@ impl Counted {
         Counted::Latency,
         Counted::Stored,
         Counted::Growth,
+        Counted::RetryAttempts,
+        Counted::RetrySuccesses,
+        Counted::RetryOldestMs,
+        Counted::PublisherStartedNs,
     ];
 
     /// The pressure on what a node bounds (ADR-0076 clause 1), in the order
@@ -171,6 +183,10 @@ impl Counted {
             Counted::Latency => "latency_us",
             Counted::Stored => "stored_bytes",
             Counted::Growth => "growth_bytes_per_hour",
+            Counted::RetryAttempts => "retry_attempts",
+            Counted::RetrySuccesses => "retry_successes",
+            Counted::RetryOldestMs => "retry_oldest_ms",
+            Counted::PublisherStartedNs => "publisher_started_ns",
         }
     }
 
@@ -197,7 +213,11 @@ impl Counted {
     #[must_use]
     pub const fn rollup(self) -> Rollup {
         match self {
-            Counted::Waited | Counted::Sync | Counted::Latency => Rollup::Longest,
+            Counted::Waited
+            | Counted::Sync
+            | Counted::Latency
+            | Counted::RetryOldestMs
+            | Counted::PublisherStartedNs => Rollup::Longest,
             Counted::Room => Rollup::Least,
             _ => Rollup::Sum,
         }
@@ -251,7 +271,11 @@ mod tests {
                 "room_bytes",
                 "latency_us",
                 "stored_bytes",
-                "growth_bytes_per_hour"
+                "growth_bytes_per_hour",
+                "retry_attempts",
+                "retry_successes",
+                "retry_oldest_ms",
+                "publisher_started_ns",
             ]
         );
         for counted in Counted::ALL {
