@@ -97,12 +97,14 @@ fn the_reference_environment_stands_as_its_map() {
     );
     let listed = crate::topology::relate::listed(&of);
     let (primary, standby) = (at(listed[0]), at(listed[1]));
-    assert!(
-        (primary.y - standby.y).abs() < 1e-9
-            && (primary.x - 0.3).abs() < 1e-9
-            && (standby.x - 0.7).abs() < 1e-9,
-        "the primary and its standby halve the row: {primary:?} {standby:?}"
-    );
+    let witnesses = all(NodeRole::Witness);
+    let [witness] = witnesses.as_slice() else {
+        panic!("one configured witness")
+    };
+    assert!((primary.y - standby.y).abs() < 1e-9);
+    assert!((primary.y - witness.y).abs() < 1e-9);
+    assert!(primary.x < standby.x && standby.x < witness.x);
+    assert_eq!(listed.len(), 2, "arbitration adds no data copy");
     assert_eq!(
         handed_over(&topology, &places),
         0,

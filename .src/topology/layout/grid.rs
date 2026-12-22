@@ -135,7 +135,7 @@ fn listed(thing: &TopologyNode) -> (bool, Option<u32>, &[u8], &[u8]) {
 /// storage, then the stage roles, then the rest: a Storage node in the
 /// storage band, where [`cluster`] orders it among the others.
 pub(super) fn by_roles(roles: &[NodeRole]) -> (Band, Column, f64) {
-    if roles.contains(&NodeRole::Storage) {
+    if roles.contains(&NodeRole::Storage) || roles == [NodeRole::Witness] {
         return (Band::Storage, Column::Spanning, Column::Spanning.x());
     }
     let served = Stage::ALL.map(|stage| roles.iter().any(|role| role.stages().contains(&stage)));

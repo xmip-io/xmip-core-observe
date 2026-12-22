@@ -113,7 +113,9 @@ fn each_node_stands_in_the_band_and_column_its_roles_give_it() {
             .filter(|stage| member.serves(*stage))
             .collect();
         let expected = match served.as_slice() {
-            _ if member.declares(NodeRole::Storage) => (Band::Storage, Column::Spanning),
+            _ if member.declares(NodeRole::Storage) || member.declares(NodeRole::Witness) => {
+                (Band::Storage, Column::Spanning)
+            }
             [] => (Band::Operation, Column::Spanning),
             [Stage::Receive] => (Band::Path, Column::Receiving),
             [Stage::Process] => (Band::Path, Column::WorkProcessing),
