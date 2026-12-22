@@ -295,3 +295,9 @@ fn a_scope_on_no_node_has_no_from_or_to_and_an_unrouted_entry_goes_to_no_subscri
         "nothing guessed where nothing was drawn"
     );
 }
+
+#[test]
+fn witness_requests_are_never_part_of_a_message_route() {
+    let lease = super::super::relate::arbitration("data", "arbiter");
+    assert!(!carries(&lease));
+}

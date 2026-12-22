@@ -34,6 +34,8 @@
 //! A lone node's own publication draws no relation: relations are the
 //! cluster's facts, drawn wherever a cluster is.
 
+pub(super) mod arbitration;
+pub use arbitration::{arbitration, witness_links};
 mod along;
 mod direct;
 mod link;

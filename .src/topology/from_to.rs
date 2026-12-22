@@ -106,7 +106,7 @@ fn carries(link: &TopologyLink) -> bool {
     matches!(
         link.relation,
         Relation::Traffic | Relation::WritesInto | Relation::HandsWorkTo
-    )
+    ) && link.protocol != super::relate::arbitration::PROTOCOL
 }
 
 /// Whether the Party's `link` runs over any of the endpoints `over`: a link
