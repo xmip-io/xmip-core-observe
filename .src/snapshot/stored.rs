@@ -63,6 +63,22 @@ impl Snapshot {
         self.work_process_instances.iter().map(|kept| &kept.0)
     }
 
+    /// Keep the newest deployment for each fully scoped node.
+    pub fn record_deployment(&mut self, deployment: crate::publication::Deployment) {
+        if self
+            .deployments
+            .get(&deployment.node)
+            .is_none_or(|old| old.observed_unix_nanos <= deployment.observed_unix_nanos)
+        {
+            self.deployments.insert(deployment.node.clone(), deployment);
+        }
+    }
+
+    /// The deployments these nodes reported.
+    pub fn deployments(&self) -> impl Iterator<Item = &crate::publication::Deployment> {
+        self.deployments.values()
+    }
+
     /// Record one crossing a node attempted. Replaces what was there for
     /// that node, direction, protocol, place and peer.
     pub fn record_crossing(&mut self, crossing: Crossing) {
@@ -89,6 +105,9 @@ impl Snapshot {
         }
         for instances in from.work_process_instances() {
             self.record_work_process_instances(instances.clone());
+        }
+        for deployment in from.deployments() {
+            self.record_deployment(deployment.clone());
         }
         for crossing in from.crossings() {
             self.record_crossing(crossing.clone());

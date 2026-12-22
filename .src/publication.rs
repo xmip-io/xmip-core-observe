@@ -47,6 +47,16 @@ use crate::unheard::Unheard;
 use crate::work_process_instance::WorkProcessInstances;
 use document::{Document, View};
 
+/// The active deployment reported by one running node. Absence of the
+/// entire record means unknown, including publications from older nodes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Deployment {
+    pub node: String,
+    pub observed_unix_nanos: i64,
+    pub modules: std::collections::BTreeMap<String, String>,
+    pub integrations: Vec<String>,
+}
+
 /// One publication, read or about to be written.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Publication {
@@ -77,6 +87,8 @@ pub struct Publication {
     pub process_populations: Vec<crate::process_lifecycle::ProcessPopulation>,
     /// The crossings the nodes beneath `node` attempted across the firewall.
     pub crossings: Vec<Crossing>,
+    /// Per-node deployment evidence collected with this publication.
+    pub deployments: Vec<Deployment>,
     /// How its cluster is named for a person, when the publisher says.
     pub naming: Option<Naming>,
     /// What the run was started with, when the publisher says.
@@ -107,6 +119,7 @@ impl Publication {
             work_process_instances: snapshot.work_process_instances().cloned().collect(),
             process_populations: snapshot.process_populations().cloned().collect(),
             crossings: snapshot.crossings().cloned().collect(),
+            deployments: snapshot.deployments().cloned().collect(),
             naming: None,
             run: None,
             topology: None,
@@ -189,6 +202,7 @@ impl Publication {
             work_process_instances: self.work_process_instances.clone(),
             process_populations: self.process_populations.clone(),
             crossings: self.crossings.clone(),
+            deployments: self.deployments.clone(),
             ..Self::default()
         }
         .into_snapshot()
@@ -225,6 +239,9 @@ impl Publication {
         }
         for instances in self.work_process_instances {
             snapshot.record_work_process_instances(instances);
+        }
+        for deployment in self.deployments {
+            snapshot.record_deployment(deployment);
         }
         for crossing in self.crossings {
             snapshot.record_crossing(crossing);
@@ -307,6 +324,28 @@ mod tests {
             .expect("bytes at the node itself");
         assert_eq!(bytes.value, 40);
         assert_eq!(bytes.observed_unix_nanos, 9, "dated by the newest record");
+    }
+
+    #[test]
+    fn a_nodes_latest_deployment_survives_the_publication_round_trip() {
+        let mut snapshot = published();
+        let node = node();
+        for observed_unix_nanos in [9, 3] {
+            snapshot.record_deployment(Deployment {
+                node: node.clone(),
+                observed_unix_nanos,
+                modules: [("Example".into(), "1".into())].into(),
+                integrations: vec!["Orders".into()],
+            });
+        }
+        let text = Publication::whole("n", &node, &snapshot)
+            .to_toml()
+            .expect("writes");
+        let read = Publication::read(&text).expect("reads").into_snapshot();
+        let current = read.deployments().next().expect("deployment");
+        assert_eq!(current.observed_unix_nanos, 9);
+        assert_eq!(current.modules["Example"], "1");
+        assert_eq!(current.integrations, ["Orders"]);
     }
 
     #[test]

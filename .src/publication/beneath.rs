@@ -66,6 +66,12 @@ impl Publication {
                 .filter(|item| contains(&item.node))
                 .cloned()
                 .collect(),
+            deployments: self
+                .deployments
+                .iter()
+                .filter(|item| contains(&item.node))
+                .cloned()
+                .collect(),
             crossings: self
                 .crossings
                 .iter()

@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(path.state, Health::Done);
         assert!(path.rate.abs() < f64::EPSILON);
         assert!(copies.next().is_none());
-        assert!(client_ends(&topology).is_empty());
+        assert_eq!(client_ends(&topology).len(), 0);
     }
 
     #[test]

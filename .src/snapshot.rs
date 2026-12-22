@@ -114,6 +114,7 @@ pub struct Snapshot {
     /// The crossings each node attempted, by node, direction, protocol,
     /// place and peer (ADR-0072, amendment 2026-12-08).
     crossings: BTreeSet<ByKey<Crossing>>,
+    deployments: std::collections::BTreeMap<String, crate::publication::Deployment>,
 }
 
 impl Snapshot {
