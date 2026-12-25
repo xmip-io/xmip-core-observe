@@ -30,6 +30,12 @@ pub(super) fn beside(
             facing.entry(to).or_default().1.push(*y);
         }
     }
+    // A change in link order must not change rounding in the mean.
+    for party in parties {
+        if let Some((_, heights)) = facing.get_mut(party.id.as_str()) {
+            heights.sort_unstable_by(f64::total_cmp);
+        }
+    }
     let mut sides: Vec<Place> = parties
         .iter()
         .map(|party| {

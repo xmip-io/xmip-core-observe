@@ -14,15 +14,22 @@ use super::Place;
 pub const CLEARANCE: f64 = 0.05;
 
 /// A point of the map.
-type Point = (f64, f64);
+pub(super) type Point = (f64, f64);
 
 /// The distance from `point` to the segment `from` → `to`, or `None` where
 /// the point lies more than [`CLEARANCE`] outside the segment's box.
 fn distance((x, y): Point, from: Point, to: Point) -> Option<f64> {
-    let outside = x < from.0.min(to.0) - CLEARANCE
-        || x > from.0.max(to.0) + CLEARANCE
-        || y < from.1.min(to.1) - CLEARANCE
-        || y > from.1.max(to.1) + CLEARANCE;
+    let (_, (dx, dy)) = offset((x, y), from, to, CLEARANCE)?;
+    Some(dx.hypot(dy))
+}
+
+/// Fraction along the segment and displacement from its nearest point.
+/// Skip points outside the bounding box plus the requested margin.
+pub(super) fn offset((x, y): Point, from: Point, to: Point, margin: f64) -> Option<(f64, Point)> {
+    let outside = x < from.0.min(to.0) - margin
+        || x > from.0.max(to.0) + margin
+        || y < from.1.min(to.1) - margin
+        || y > from.1.max(to.1) + margin;
     if outside {
         return None;
     }
@@ -34,7 +41,7 @@ fn distance((x, y): Point, from: Point, to: Point) -> Option<f64> {
         ((x - from.0).mul_add(dx, (y - from.1) * dy) / length).clamp(0.0, 1.0)
     };
     let (nearest_x, nearest_y) = (along.mul_add(dx, from.0), along.mul_add(dy, from.1));
-    Some((x - nearest_x).hypot(y - nearest_y))
+    Some((along, (x - nearest_x, y - nearest_y)))
 }
 
 /// Where each of `places` stands, by its id.

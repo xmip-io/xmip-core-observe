@@ -142,9 +142,11 @@ its standbys to its right; never by traffic, never by a name.
 Its tests hold the Reference Environment to the map — the bands top to
 bottom, the columns, the stage hand-overs and primary storage access — a
 renamed cluster to the same bands and columns, swapped roles to swapped
-places, and every line clear of the things it does not join, which the
-Reference Environment's operation lines are not (open problem 250). A
-node's throughput over time is `Curve`, the history file, and the
+places, and the Reference Environment's lines clear of unrelated nodes.
+Where the regular grid falls short, a bounded search adjusts spacing
+while keeping the path columns fixed. It keeps the original layout if
+the search exceeds its budget or cannot clear every line.
+A node's throughput over time is `Curve`, the history file, and the
 recent items beneath a scope are `Recent`, the activity file; each is
 written and read here, as a publication is. What a reader does not know it
 decides here once — an unknown mood

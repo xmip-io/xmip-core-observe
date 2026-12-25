@@ -303,14 +303,8 @@ fn traffic_never_moves_a_node() {
     assert_eq!(layout(&quiet, CLUSTER, &[]), layout(&busy, CLUSTER, &[]));
 }
 
-/// No line runs through a thing it does not join: the test cluster with a
-/// Party facing each node, and with one to three Parties each facing every
-/// node on each side. The Reference Environment, the test cluster since
-/// 2026-11-28, has three nodes a column and a work-processing node between, and
-/// its operation node's lines fan down past them to every node: open
-/// problem 250.
+/// Check the configured links with numbered and shared Parties on both sides.
 #[test]
-#[ignore = "open problem 250: the Reference Environment's operation lines pass three nodes"]
 fn no_line_runs_through_a_node_it_does_not_join() {
     let of = cluster(&same(), false);
     for named in 0..=3 {
@@ -337,6 +331,20 @@ fn no_line_runs_through_a_node_it_does_not_join() {
             near.is_empty(),
             "{named} Parties a side: {near:?} {places:?}"
         );
+    }
+}
+
+#[test]
+fn reversing_the_order_of_configured_links_keeps_the_adjusted_grid() {
+    let of = cluster(&same(), false);
+    for named in 0..=3 {
+        let mut topology = drawn(&of, named);
+        let initial = stands(&topology);
+        for p in initial.values() {
+            assert!((0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y));
+        }
+        topology.links.reverse();
+        assert_eq!(initial, stands(&topology));
     }
 }
 

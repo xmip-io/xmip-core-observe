@@ -2,6 +2,7 @@
 //! node or a stage.
 
 mod beside;
+mod clear;
 mod rows;
 mod search;
 
@@ -84,6 +85,7 @@ pub(super) fn cluster(things: &[&TopologyNode], lines: &[(&str, &str)]) -> Vec<P
         }
     }
     places.extend(beside(&parties, &places, lines));
+    clear::adjust(&mut places, lines);
     places
 }
 
