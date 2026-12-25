@@ -388,6 +388,7 @@ mod tests {
         let names = [node()];
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let mut topology = Topology {
+            handovers: None,
             source: String::new(),
             observed_unix_nanos: second * SECOND,
             nodes: members(&snapshot, &root(), &[Member::new(names[0], &[], None)]),

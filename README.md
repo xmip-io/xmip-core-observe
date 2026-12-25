@@ -30,6 +30,9 @@ the link retains the configured filter and carries no invented traffic.
 Only published destination-node bindings establish message routes. Missing
 metadata never creates a role-based mesh or a same-named-port fallback.
 The filters still express configured conditional paths, not measured traffic.
+The consumer reports committed hand-overs by publisher. The cluster uses
+these counts even for groups spanning nodes. Without receiver evidence,
+only a uniquely placed destination can use the Subscription pickup count.
 Cluster assembly shares one health-scope index. Its window reuses drawing bindings
 while the configuration and record scopes are unchanged, reading live moods and
 evidence each time. Changes to cluster scope, members, roles, Storage placement,

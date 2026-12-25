@@ -496,6 +496,7 @@ mod tests {
             ..Run::default()
         };
         let topology = Topology {
+            handovers: None,
             source: "drawn".to_string(),
             observed_unix_nanos: 7,
             nodes: vec![TopologyNode {

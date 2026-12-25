@@ -48,6 +48,7 @@ fn drawing(snapshot: &Snapshot, names: &[&str]) -> Topology {
         .map(|name| Member::new(name, &[], None))
         .collect();
     Topology {
+        handovers: None,
         source: String::new(),
         observed_unix_nanos: 9,
         nodes: members(snapshot, &root(), &declaring),

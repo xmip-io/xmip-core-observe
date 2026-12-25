@@ -58,6 +58,9 @@ pub fn link_id(from: &str, to: &str, relation: Relation) -> String {
     [from, "→", to, " ", relation.word()].concat()
 }
 
+/// Journey count and payload bytes by publishing node.
+pub type Handovers = std::collections::BTreeMap<String, (u64, u64)>;
+
 /// The nodes and links a publication carries under `[topology]`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Topology {
@@ -69,6 +72,10 @@ pub struct Topology {
     pub nodes: Vec<TopologyNode>,
     #[serde(default)]
     pub links: Vec<TopologyLink>,
+    /// On individual node drawings, first committed consumptions by
+    /// publishing peer. A missing map means no receiver evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handovers: Option<Handovers>,
 }
 
 impl Topology {
@@ -104,7 +111,11 @@ impl Topology {
     pub fn merge_each<'d>(&mut self, drawings: impl IntoIterator<Item = (&'d str, &'d Self)>) {
         let mut nodes = Ids::of(self.nodes.iter().map(|one| one.id.as_str()));
         let mut links = Ids::of(self.links.iter().map(|one| one.id.as_str()));
+        let mut receivers = std::collections::BTreeMap::new();
         for (name, node) in drawings {
+            if let Some(counts) = &node.handovers {
+                receivers.insert(name, counts);
+            }
             let owned = |id: &str| draw::owns(name, id);
             for drawn in &node.nodes {
                 let at = nodes.find(&drawn.id, &self.nodes, |one| one.id.as_str());
@@ -136,6 +147,9 @@ impl Topology {
                     self.links.push(drawn.clone());
                 }
             }
+        }
+        if !receivers.is_empty() {
+            relate::accepted(self, &receivers);
         }
     }
 }

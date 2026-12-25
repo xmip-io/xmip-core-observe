@@ -38,6 +38,7 @@ pub(super) mod arbitration;
 pub use arbitration::{arbitration, witness_links};
 mod along;
 mod direct;
+pub(super) use direct::accepted;
 mod link;
 mod primary;
 mod riding;

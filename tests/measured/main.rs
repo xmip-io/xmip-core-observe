@@ -152,6 +152,7 @@ fn drawing() -> (Topology, Snapshot) {
         }
     }
     let topology = Topology {
+        handovers: None,
         source: "measured".to_string(),
         observed_unix_nanos: 0,
         nodes,

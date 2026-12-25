@@ -107,3 +107,43 @@ pub(super) fn append(
         }
     }
 }
+
+/// The consumer knows which publisher handed it work even when a group
+/// spans nodes. Update configured routes only. Storage IO is independent.
+pub(in crate::topology) fn accepted(
+    topology: &mut crate::topology::Topology,
+    receivers: &BTreeMap<&str, &crate::topology::Handovers>,
+) {
+    use crate::topology::{NodeKind, Relation, draw};
+    let stores: std::collections::BTreeSet<_> = topology
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.kind == NodeKind::Node && node.declared().contains(&node::NodeRole::Storage)
+        })
+        .map(|node| node.id.as_str())
+        .collect();
+    for link in &mut topology.links {
+        if link.relation != Relation::HandsWorkTo
+            || link.origin == Origin::Observed
+            || stores.contains(link.from.as_str())
+        {
+            continue;
+        }
+        let Some(counts) = receivers.get(draw::label(&link.to)) else {
+            continue;
+        };
+        let (volume, bytes) = counts
+            .get(draw::label(&link.from))
+            .copied()
+            .unwrap_or_default();
+        link.volume = volume;
+        link.traffic.journeys = true;
+        link.traffic.payload_bytes = Some(bytes);
+        link.origin = if volume == 0 {
+            Origin::Configured
+        } else {
+            Origin::Both
+        };
+    }
+}

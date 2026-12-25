@@ -181,3 +181,74 @@ fn missing_placement_never_creates_role_or_same_named_port_routes() {
                 .any(|storage| link.from == format!("node/{}", storage.node)))
     );
 }
+
+#[test]
+fn two_publishers_and_two_consumers_keep_independent_journey_and_byte_rates() {
+    use crate::topology::{Topology, draw, window::Window};
+
+    let members = cluster(&str::to_string);
+    let sources = alone(&members, Stage::Receive);
+    let targets = alone(&members, Stage::Send);
+    let mut snapshot = Snapshot::new();
+    for source in &sources[..2] {
+        for (name, nodes) in [
+            ("group", targets[..2].to_vec()),
+            ("same link", vec![targets[0].clone()]),
+        ] {
+            snapshot.record_subscription(crate::Subscription {
+                node: format!("{}/node/{source}", root()),
+                name: name.into(),
+                destination_nodes: Some(nodes),
+                picked_up: 100,
+                payload_bytes: Some(9999),
+                ..crate::Subscription::default()
+            });
+        }
+    }
+    let mut window = Window::new();
+    let mut view = |second: i64, pairs: [[u64; 2]; 2]| {
+        let mut map = Topology {
+            observed_unix_nanos: second * 1_000_000_000,
+            nodes: draw::members(&snapshot, &root(), &members),
+            links: relations(&root(), &members, &snapshot),
+            ..Topology::default()
+        };
+        let configured = map.links.len();
+        for (to, counts) in targets.iter().zip(pairs) {
+            let mut handovers = BTreeMap::new();
+            for (from, n) in sources.iter().zip(counts) {
+                if n != 0 {
+                    handovers.insert(from.clone(), (n, n * 31));
+                }
+            }
+            handovers.insert("unconfigured".into(), (88, 123));
+            let drawing = Topology {
+                handovers: Some(handovers),
+                ..Topology::default()
+            };
+            map.merge(to, &drawing);
+            map.merge(to, &drawing);
+        }
+        assert_eq!(map.links.len(), configured);
+        window.state(&mut map, &snapshot);
+        map
+    };
+    view(1, [[0, 0], [0, 0]]);
+    let pairs = [[4, 0], [2, 8]];
+    let map = view(3, pairs);
+    for (to, counts) in targets.iter().zip(pairs) {
+        for (from, n) in sources.iter().zip(counts) {
+            let link = map
+                .links
+                .iter()
+                .find(|item| item.from == draw::node_id(from) && item.to == draw::node_id(to))
+                .expect("configured pair");
+            assert_eq!(link.volume, n);
+            assert!(link.traffic.journeys && link.traffic.rate_known);
+            assert_eq!(link.traffic.payload_bytes, Some(n * 31));
+            let rate = f64::from(u32::try_from(n).expect("small count")) / 2.0;
+            assert!((link.rate - rate).abs() < f64::EPSILON);
+            assert_eq!(link.traffic.payload_rate, Some(rate * 31.0));
+        }
+    }
+}
