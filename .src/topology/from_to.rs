@@ -12,9 +12,8 @@
 //! the Party it delivers to over its transport. What the drawing has not
 //! seen yet — no Party link, no Location feeding a Subscription, no Storage
 //! traffic — is left out, never guessed. A Party is said as it is drawn:
-//! by its name where a Send Port names it, `TX-Party 1` or `RX-Party 2`
-//! facing one node where nothing names it (`party::facing`; open problems
-//! 33 and 458).
+//! by its external machine and associated Parties, its configured source
+//! or destination, or a numbered fallback when no name is known.
 //!
 //! A Receive Location's, a Subscription's and a Send Port's scope, and what
 //! is beneath one, give that path; a node's gives the Parties and nodes

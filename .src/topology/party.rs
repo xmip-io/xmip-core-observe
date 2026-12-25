@@ -9,13 +9,9 @@
 //! configuration names them ([`Party`], [`draw`]) — the System Tests'
 //! `[[parties]]`, each on its share of the transports (ADR-0028, amendment
 //! 2026-10-13) — each is drawn once for every side it is on, linked to each
-//! stage it faces. A running node, and a node a roll reads, draws by its
-//! name each Party a Send Port names as the one it delivers to (`party`;
-//! ADR-0052, amendment 2026-12-09), over the Ports it is delivered to over
-//! ([`facing`]). Where its publication cannot say which Party an endpoint
-//! faces — every Receive Location's, since a Location names its Party only
-//! by narrowing its authentication (ADR-0018, amendment 2026-09-30; open
-//! problems 33 and 458), and a Port naming none — one Party is drawn per
+//! stage it faces. Configured and running nodes draw the external machine,
+//! the declared source or the destination Party for the relevant endpoints
+//! ([`facing_with`], ADR-0052). Where no name is known, one Party is drawn per
 //! node facing outside, on each side, over those endpoints: [`TX_PARTY`]
 //! 1, 2, …, each sending into one node serving receive, and [`RX_PARTY`]
 //! 1, 2, …, each delivered to by one node serving send, numbered per side
