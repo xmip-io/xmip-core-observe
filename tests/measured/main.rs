@@ -69,6 +69,7 @@ fn link(id: String, from: String, to: String) -> TopologyLink {
         attempts: 0,
         evidence: String::new(),
         over: Vec::new(),
+        traffic: xmip_core_observe::topology::traffic::Traffic::default(),
     }
 }
 

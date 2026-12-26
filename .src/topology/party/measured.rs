@@ -25,7 +25,9 @@ impl Drawing<'_> {
         });
         crate::topology::traffic::Traffic {
             journeys: false,
-            streams: scopes.iter().any(|at| self.snapshot.measure(at, Counted::Streams).is_some()),
+            streams: scopes
+                .iter()
+                .any(|at| self.snapshot.measure(at, Counted::Streams).is_some()),
             rate_known: false,
             payload_bytes: bytes,
             payload_rate: None,

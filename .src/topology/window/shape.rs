@@ -40,11 +40,7 @@ impl Shape {
             .collect();
         let at = |end: &str| places.get(end).copied();
         Self {
-            traffic: topology
-                .links
-                .iter()
-                .map(units)
-                .collect(),
+            traffic: topology.links.iter().map(units).collect(),
             links: topology
                 .links
                 .iter()
@@ -70,9 +66,7 @@ impl Shape {
                 .traffic
                 .iter()
                 .zip(&topology.links)
-                .all(|(known, link)| {
-                    *known == units(link)
-                })
+                .all(|(known, link)| *known == units(link))
             && self.things.len() == topology.nodes.len()
             && self
                 .links
