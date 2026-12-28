@@ -178,7 +178,7 @@ impl Plan {
 /// `rise` over `nanos`, per second; none over no time.
 #[expect(clippy::cast_precision_loss, reason = "a rate to read")]
 fn per_second(rise: u64, nanos: i64) -> Option<f64> {
-    (nanos > 0).then(|| rise as f64 * 1e9 / nanos as f64)
+    (nanos > 0).then_some(rise as f64 * 1e9 / nanos as f64)
 }
 
 impl Window {
