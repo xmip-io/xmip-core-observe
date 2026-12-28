@@ -22,6 +22,8 @@ serde = { version = "1", features = ["derive"] }
 # RFC 3339, how an unheard member's time is said: codec's one writer.
 codec = { workspace = true }
 toml = "1.2.1"
+# The one writer of a file replaced whole, which a publication is written by.
+file = { workspace = true }
 # What an operator can do to what a node publishes: the trait its records
 # implement and the types that declare their actions (ADR-0052, amendment
 # 2026-12-09).

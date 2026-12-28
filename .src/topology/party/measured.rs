@@ -10,16 +10,21 @@ use node::Stage;
 use super::{Drawing, Facing, Side};
 use crate::counted::Counted;
 
-impl Drawing<'_> {
+impl Drawing<'_, '_> {
     /// Measure Streams in either direction at just the endpoints facing this Party.
-    pub(super) fn traffic(&self, node: &str, facing: &Facing) -> crate::topology::traffic::Traffic {
+    pub(super) fn traffic(
+        &self,
+        node: &str,
+        facing: &Facing<'_>,
+    ) -> crate::topology::traffic::Traffic {
         let scopes = if self.over.is_none() && facing.whole {
             self.side.stage().begins(node)
         } else {
             facing.scopes.clone()
         };
         let bytes = scopes.iter().try_fold(0_u64, |sum, at| {
-            self.snapshot
+            self.from
+                .measures
                 .measure(at, Counted::Bytes)
                 .map(|count| sum.saturating_add(count.value))
         });
@@ -27,7 +32,7 @@ impl Drawing<'_> {
             journeys: false,
             streams: scopes
                 .iter()
-                .any(|at| self.snapshot.measure(at, Counted::Streams).is_some()),
+                .any(|at| self.from.measures.measure(at, Counted::Streams).is_some()),
             rate_known: false,
             payload_bytes: bytes,
             payload_rate: None,
@@ -37,9 +42,10 @@ impl Drawing<'_> {
     /// What the stage `stage` of the node at `node` counted over the Party's
     /// endpoints, each at its own scope: the whole stage's count, beneath
     /// each kind on it (`Stage::begins`), where it is reached over every one.
-    pub(super) fn volume(&self, node: &str, stage: Stage, facing: &Facing) -> u64 {
+    pub(super) fn volume(&self, node: &str, stage: Stage, facing: &Facing<'_>) -> u64 {
         let measured = |at: &String| {
-            self.snapshot
+            self.from
+                .measures
                 .measure(at, Counted::Streams)
                 .map_or(0, |count| count.value)
         };
@@ -55,16 +61,17 @@ impl Drawing<'_> {
     /// is reached over every one: what a link a node delivers to the Party
     /// over takes (ADR-0072, amendment 2026-12-09). Zero where none was
     /// timed, or the Party sends rather than receives.
-    pub(super) fn latency_ms(&self, node: &str, facing: &Facing) -> f64 {
+    pub(super) fn latency_ms(&self, node: &str, facing: &Facing<'_>) -> f64 {
         if !matches!(self.side, Side::Receiving) {
             return 0.0;
         }
         let measured = |at: &String| {
-            self.snapshot
+            self.from
+                .measures
                 .measure(at, Counted::Latency)
                 .map(|count| count.value)
         };
-        let longest = match self.over {
+        let longest = match &self.over {
             None => self
                 .side
                 .stage()

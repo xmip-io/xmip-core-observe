@@ -5,16 +5,15 @@ use super::{Drawing, Facing, Side};
 use crate::topology::draw::{CLUSTER, drawn};
 use crate::topology::{NodeKind, Origin, TopologyNode};
 
-impl Drawing<'_> {
+impl Drawing<'_, '_> {
     /// The Party's box on this side: Fine or Holding over the worst leaf of
     /// every stage it faces (ADR-0041), and what that leaf said.
-    pub(super) fn party(&self, facing: &[(&str, Facing)]) -> TopologyNode {
+    pub(super) fn party(&self, facing: &[(&str, Facing<'_>)]) -> TopologyNode {
         let worse = facing
             .iter()
             .filter_map(|(name, facing)| {
                 facing
                     .worst
-                    .as_ref()
                     .map(|(endpoint, record)| (*name, endpoint, record))
             })
             .min_by(|(_, _, a), (_, _, b)| a.standing().cmp(&b.standing()));

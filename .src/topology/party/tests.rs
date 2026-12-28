@@ -7,8 +7,10 @@ use crate::{Counted, NodeKind};
 
 use configure::fixture::test_cluster;
 
+/// The test cluster's scope, its file read once: thousands of records name it.
 fn root() -> String {
-    test_cluster().scope()
+    static ROOT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| test_cluster().scope());
+    ROOT.clone()
 }
 
 /// The test cluster's first node, the one drawn.
@@ -341,6 +343,41 @@ fn each_node_facing_outside_has_a_party_of_its_own_numbered_in_the_order_given()
     assert_eq!(party("receiving", &third), Some(format!("{RX_PARTY} 1")));
     assert_eq!(party("receiving", &second), None, "it sends nothing out");
     assert_eq!(party("receiving", &first), Some(format!("{RX_PARTY} 2")));
+}
+
+/// A cluster at a size that shows a search of every drawn node by each
+/// Party: each finds its own stage, its own record and its own count.
+#[test]
+fn each_of_many_nodes_facing_outside_is_found_by_its_stage() {
+    const NODES: u16 = 2000;
+    let mut snapshot = Snapshot::new();
+    let names: Vec<String> = (0..NODES).map(|at| format!("edge-{at}")).collect();
+    for (at, name) in (0_u16..).zip(&names) {
+        let last = at + 1 == NODES;
+        let health = if last { Health::Done } else { Health::Fine };
+        health_at(&mut snapshot, name, "ReceiveLocation/In", health);
+        snapshot.record_count(Count {
+            scope: format!("{}/node/{name}/ReceiveLocation/In", root()),
+            counted: Counted::Streams,
+            value: u64::from(at),
+            window_start_unix_nanos: 7,
+            window_end_unix_nanos: 7,
+            observed_unix_nanos: 7,
+        });
+    }
+    let order: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut topology = drawing(&snapshot, &order);
+    facing(&snapshot, &root(), &order, (&[], &[]), &mut topology);
+    assert_eq!(topology.links.len(), usize::from(NODES));
+    let volumes = topology.links.iter().map(|link| link.volume);
+    assert!(volumes.eq(0..u64::from(NODES)), "each its own count");
+    let failed: Vec<&str> = topology
+        .links
+        .iter()
+        .filter(|link| link.state == Health::Done)
+        .map(|link| link.from.as_str())
+        .collect();
+    assert_eq!(failed, [format!("party/sending/node/edge-{}", NODES - 1)]);
 }
 
 mod external;

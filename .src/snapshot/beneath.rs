@@ -21,7 +21,32 @@ use super::{HealthRecord, Snapshot};
 use node::Scope;
 
 /// One record by the path its scope names.
-type Entry<'a> = (&'a str, &'a HealthRecord);
+pub(super) type Entry<'a, T = HealthRecord> = (&'a str, &'a T);
+
+/// `records`, each with its scope, by the path that names, in the paths'
+/// order segment by segment ([`by_segments`]).
+pub(super) fn ordered<'a, T>(records: impl Iterator<Item = (&'a str, &'a T)>) -> Vec<Entry<'a, T>> {
+    let mut sorted: Vec<Entry<'a, T>> = records
+        .map(|(scope, record)| (Scope::new(scope).path(), record))
+        .collect();
+    sorted.sort_unstable_by(|one, other| by_segments(one.0, other.0));
+    sorted
+}
+
+/// The paths of `sorted` at and beneath `scope` with their records: one run
+/// of the paths in their order, from the first not before its own to the
+/// last it contains ([`Scope::contains`]).
+pub(super) fn run<'s, 'a, T>(sorted: &'s [Entry<'a, T>], scope: &str) -> &'s [Entry<'a, T>] {
+    let within = Scope::new(scope);
+    let path = within.path();
+    let first = sorted.partition_point(|(one, _)| by_segments(one, path) == Ordering::Less);
+    let run = &sorted[first..];
+    let contained = run
+        .iter()
+        .take_while(|(one, _)| within.contains(Scope::new(one)))
+        .count();
+    &run[..contained]
+}
 
 /// What is at and beneath each scope of one snapshot.
 #[derive(Debug)]
@@ -67,11 +92,8 @@ impl<'a> Beneath<'a> {
     /// The records of `snapshot`, ordered by path segment by segment.
     #[must_use]
     pub fn of(snapshot: &'a Snapshot) -> Self {
-        let mut sorted: Vec<Entry<'a>> = snapshot
-            .health_records()
-            .map(|record| (Scope::new(&record.scope).path(), record))
-            .collect();
-        sorted.sort_unstable_by(|one, other| by_segments(one.0, other.0));
+        let records = snapshot.health_records();
+        let sorted = ordered(records.map(|record| (record.scope.as_str(), record)));
         Self {
             snapshot,
             sorted: Cow::Owned(sorted),
@@ -106,21 +128,9 @@ impl<'a> Beneath<'a> {
         }
     }
 
-    /// The paths at and beneath `scope` with their records: one run of the
-    /// paths in their order, from the first not before its own to the last
-    /// it contains ([`Scope::contains`]).
+    /// The paths at and beneath `scope` with their records ([`run`]).
     fn found(&self, scope: &str) -> &[Entry<'a>] {
-        let within = Scope::new(scope);
-        let path = within.path();
-        let first = self
-            .sorted
-            .partition_point(|(one, _)| by_segments(one, path) == Ordering::Less);
-        let run = &self.sorted[first..];
-        let contained = run
-            .iter()
-            .take_while(|(one, _)| within.contains(Scope::new(one)))
-            .count();
-        &run[..contained]
+        run(&self.sorted, scope)
     }
 
     /// The worst record at or beneath `scope`: the first

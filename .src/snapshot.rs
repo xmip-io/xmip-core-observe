@@ -12,10 +12,12 @@
 
 mod beneath;
 mod kept;
+mod measures;
 mod paused;
 mod stored;
 
 pub use beneath::Beneath;
+pub use measures::Measures;
 
 use std::collections::BTreeSet;
 
@@ -288,7 +290,12 @@ impl Snapshot {
             .all_counts()
             .filter(|count| count.counted == counted && within.contains(Scope::new(&count.scope)))
             .collect();
+        Self::rolled_up(scope, counted, &parts)
+    }
 
+    /// `parts`, every count of the kind `counted` at and beneath `scope`,
+    /// as one: [`Snapshot::measure`]'s answer, whoever found them.
+    fn rolled_up(scope: &str, counted: Counted, parts: &[&Count]) -> Option<Count> {
         let first = parts.first()?;
 
         Some(Count {

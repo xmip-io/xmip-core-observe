@@ -20,17 +20,21 @@
 //! amendment 2026-11-13). Drawn here once for both.
 
 mod boxed;
+mod drawn;
 mod facing;
 pub use facing::{External, facing, facing_with};
 mod measured;
 mod over;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use node::Stage;
 
-use super::draw::{mood, node_id, worst};
+use super::draw::mood;
 use super::{Relation, link_id};
 use crate::snapshot::{HealthRecord, Snapshot};
-use crate::topology::{NodeKind, Origin, Pattern, Topology, TopologyLink, TopologyNode};
+use crate::topology::{Origin, Pattern, Topology, TopologyLink, TopologyNode};
+use drawn::{Added, Drawn, Faced};
 
 /// What a Party sending into one node is labelled, numbered after it.
 pub const TX_PARTY: &str = "TX-Party";
@@ -85,11 +89,10 @@ impl Side {
     }
 }
 
-/// What is drawn: the snapshot, the cluster's root scope, the Party — its
-/// id and what it is called — and the side.
-struct Drawing<'a> {
-    snapshot: &'a Snapshot,
-    root: &'a str,
+/// What is drawn: what it is drawn from, the Party — its id and what it is
+/// called — and the side.
+struct Drawing<'d, 'a> {
+    from: &'d Drawn<'a>,
     id: String,
     /// The scope its box is drawn at: a named Party's `<root>/party/<name>`,
     /// one facing a node its id beneath the root.
@@ -97,23 +100,23 @@ struct Drawing<'a> {
     party: String,
     side: Side,
     /// The endpoints it is reached over on this side; `None`, every one.
-    over: Option<&'a [String]>,
+    over: Option<BTreeSet<&'d str>>,
     /// The endpoints a named Party is reached over, which this one is not.
-    except: &'a [String],
+    except: &'d BTreeSet<&'d str>,
     /// Whether the endpoints are a running node's Locations, each reached
     /// over the transport `transports` names it with, rather than the
     /// transports themselves.
     locations: bool,
-    /// Each Location by its name, and the transport its address chose.
-    transports: &'a EndpointNames,
+    /// Each Location by its name, and the transports its address chose.
+    transports: &'d BTreeMap<&'d str, Vec<&'d str>>,
 }
 
 /// The Party's endpoints beneath one stage, by label, and the scope each is
 /// drawn at, the worst leaf beneath them and the endpoint it is under.
-struct Facing {
+struct Facing<'a> {
     endpoints: Vec<String>,
     scopes: Vec<String>,
-    worst: Option<(String, HealthRecord)>,
+    worst: Option<(&'a str, &'a HealthRecord)>,
     /// Whether they are every endpoint the stage holds.
     whole: bool,
 }
@@ -129,6 +132,9 @@ pub fn draw(
     parties: &[Party<'_>],
     topology: &mut Topology,
 ) {
+    let from = Drawn::of(snapshot, root, names, &topology.nodes);
+    let (except, transports) = (BTreeSet::new(), BTreeMap::new());
+    let mut added = Added::default();
     for party in parties {
         for (side, over) in [
             (Side::Sending, party.sends),
@@ -138,35 +144,41 @@ pub fn draw(
                 continue;
             }
             let drawing = Drawing {
-                snapshot,
-                root,
+                from: &from,
                 id: format!("party/{}/{}", side.word(), party.name),
                 scope: format!("{root}/party/{}", party.name),
                 party: party.name.to_string(),
                 side,
-                over,
-                except: &[],
+                over: over.map(|over| over.iter().map(String::as_str).collect()),
+                except: &except,
                 locations: false,
-                transports: &[],
+                transports: &transports,
             };
-            drawing.side(topology, names);
+            drawing.side(&mut added);
         }
     }
+    added.onto(topology);
 }
 
 /// Each endpoint with a name said of it: a Location with the transport it
 /// is reached over, or a Send Port with the Party it delivers to.
 pub type EndpointNames = [(String, String)];
 
-impl Drawing<'_> {
-    /// The Party on this side, linked to each of the nodes `names` whose
-    /// stage faces it: whether any did.
-    fn side(&self, topology: &mut Topology, names: &[&str]) -> bool {
+impl Drawing<'_, '_> {
+    /// The Party on this side, linked to each node whose stage faces it.
+    fn side(&self, added: &mut Added) {
+        let faced = self.from.side(self.side);
+        self.at(added, faced.holding(self.over.as_ref()));
+    }
+
+    /// The Party linked to each of the nodes `faced` whose stage faces it:
+    /// whether any did.
+    fn at<'f>(&self, added: &mut Added, faced: impl Iterator<Item = &'f Faced<'f>>) -> bool {
         let mut facing = Vec::new();
         let mut links = Vec::new();
-        for name in names {
-            if let Some((stage, link)) = self.link(topology, name) {
-                facing.push((*name, stage));
+        for one in faced {
+            if let Some((stage, link)) = self.link(one) {
+                facing.push((one.name, stage));
                 links.push(link);
             }
         }
@@ -174,30 +186,24 @@ impl Drawing<'_> {
             return false;
         }
         // A named Party is one box, however many drawings reach it.
-        if !topology.nodes.iter().any(|node| node.id == self.id) {
-            topology.nodes.push(self.party(&facing));
+        if !self.from.draws(&self.id) && added.boxes.insert(self.id.clone()) {
+            added.nodes.push(self.party(&facing));
         }
-        topology.links.extend(links);
+        added.links.extend(links);
         true
     }
 
     /// Whether the Party is reached over the endpoint labeled `label`.
     fn reaches(&self, label: &str) -> bool {
-        self.over
-            .is_none_or(|over| over.iter().any(|one| one == label))
-            && !self.except.iter().any(|one| one == label)
+        self.over.as_ref().is_none_or(|over| over.contains(label)) && !self.except.contains(label)
     }
 
-    /// The Party's endpoints the stage `stage_id` holds on the drawn
-    /// topology, and the worst leaf beneath them in the snapshot's own
-    /// order, worst first (ADR-0041: the worst record, not a rollup).
+    /// The Party's endpoints the stage `faced` holds, and the worst leaf
+    /// beneath them in the snapshot's own order, worst first (ADR-0041: the
+    /// worst record, not a rollup).
     /// `None` where the stage holds endpoints and none is the Party's.
-    fn facing(&self, topology: &Topology, stage_id: &str) -> Option<Facing> {
-        let held: Vec<&TopologyNode> = topology
-            .nodes
-            .iter()
-            .filter(|node| node.parent == stage_id && node.kind == NodeKind::Endpoint)
-            .collect();
+    fn facing<'f>(&'f self, faced: &Faced<'f>) -> Option<Facing<'f>> {
+        let held = &faced.endpoints;
         let mine: Vec<&TopologyNode> = held
             .iter()
             .copied()
@@ -209,7 +215,8 @@ impl Drawing<'_> {
         let worst = mine
             .iter()
             .filter_map(|endpoint| {
-                worst(self.snapshot, &endpoint.scope).map(|record| (endpoint.label.clone(), record))
+                let worst = self.from.beneath.worst(&endpoint.scope)?;
+                Some((endpoint.label.as_str(), worst))
             })
             .min_by(|(_, a), (_, b)| a.standing().cmp(&b.standing()));
         Some(Facing {
@@ -220,20 +227,16 @@ impl Drawing<'_> {
         })
     }
 
-    /// The link between the Party and the node `name`'s stage that faces
-    /// it, where that stage is drawn and holds the Party's endpoints or
-    /// none yet.
-    fn link(&self, topology: &Topology, name: &str) -> Option<(Facing, TopologyLink)> {
+    /// The link between the Party and the node's stage `faced`, where that
+    /// holds the Party's endpoints or none yet.
+    fn link<'f>(&'f self, faced: &Faced<'f>) -> Option<(Facing<'f>, TopologyLink)> {
         let stage = self.side.stage();
-        let stage_id = format!("{}/{}", node_id(name), stage.name());
-        if !topology.nodes.iter().any(|node| node.id == stage_id) {
-            return None;
-        }
-        let facing = self.facing(topology, &stage_id)?;
-        let node = format!("{}/node/{name}", self.root);
+        let (name, stage_id) = (faced.name, faced.id.clone());
+        let facing = self.facing(faced)?;
+        let node = format!("{}/node/{name}", self.from.root);
         let volume = self.volume(&node, stage, &facing);
         let latency_ms = self.latency_ms(&node, &facing);
-        let (health, said) = mood(facing.worst.as_ref().map(|(_, record)| record));
+        let (health, said) = mood(facing.worst.map(|(_, record)| record));
         let party = &self.party;
         let (from, to, ends) = match self.side {
             Side::Sending => (

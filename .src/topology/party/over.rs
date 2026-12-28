@@ -10,18 +10,15 @@ use super::{Drawing, Facing};
 /// are a running node's Locations, the transport each one's address chose
 /// (`Drawing::transports`): the one, or how many, the Locations themselves
 /// named in the link's evidence (ADR-0018, amendment 2026-11-11).
-impl Drawing<'_> {
-    pub(super) fn over_what(&self, facing: &Facing) -> String {
+impl Drawing<'_, '_> {
+    pub(super) fn over_what(&self, facing: &Facing<'_>) -> String {
         let words: BTreeSet<&str> = if self.locations {
             facing
                 .endpoints
                 .iter()
-                .flat_map(|location| {
-                    self.transports
-                        .iter()
-                        .filter(move |(named, _)| named == location)
-                        .map(|(_, transport)| transport.as_str())
-                })
+                .filter_map(|location| self.transports.get(location.as_str()))
+                .flatten()
+                .copied()
                 .collect()
         } else {
             facing.endpoints.iter().map(String::as_str).collect()
@@ -35,7 +32,7 @@ impl Drawing<'_> {
 
     /// The Locations a link runs over, where the endpoints are a running
     /// node's Locations: what its evidence names, never its protocol.
-    pub(super) fn at_what(&self, facing: &Facing) -> String {
+    pub(super) fn at_what(&self, facing: &Facing<'_>) -> String {
         if !self.locations || facing.endpoints.is_empty() {
             return String::new();
         }
