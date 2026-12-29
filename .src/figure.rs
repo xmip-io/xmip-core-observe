@@ -37,7 +37,8 @@ pub enum Kind {
     /// awaiting another try.
     Gauge,
     /// A count over its window, starting again from nothing each window:
-    /// what arrived, ran, was sent or failed in it. Never negative.
+    /// what arrived, ran, was sent or failed in it. Never negative. A node's
+    /// window opens as it starts its counters and closes with it.
     Window,
 }
 
