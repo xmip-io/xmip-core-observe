@@ -20,6 +20,7 @@
 //! thing's activity, per second.
 
 pub mod draw;
+pub mod drawn_line;
 pub mod from_to;
 pub mod layout;
 mod link;

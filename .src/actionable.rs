@@ -107,11 +107,12 @@ mod tests {
             name: "edi".to_string(),
             ..Subscription::default()
         };
-        let [pause, resume] = SUBSCRIPTION.actions else {
-            panic!("two")
+        let [pause, resume, debug] = SUBSCRIPTION.actions else {
+            panic!("three")
         };
         assert_eq!(subscription.applies(pause), Ok(()));
         assert_eq!(subscription.applies(resume), Err("not paused".to_string()));
+        assert_eq!(subscription.applies(debug), Ok(()));
         subscription.state = PauseState::Paused;
         assert_eq!(
             subscription.applies(pause),
