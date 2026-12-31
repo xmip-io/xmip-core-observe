@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 /// One Message in one node's Dead Message Queue, as published.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeadMessage {
+pub struct XmipDeadMessage {
     /// The node whose queue keeps it: `xmip:///<cluster>/node/<name>`.
     #[serde(default)]
     pub node: String,
@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn a_dead_message_reads_back_as_written() {
-        let written = DeadMessage {
+        let written = XmipDeadMessage {
             node: test_cluster().node_scope(0),
             message: "0199a000-0000-7000-8000-000000000001".to_string(),
             sequence: 3,
@@ -59,10 +59,10 @@ mod tests {
                 "structured".to_string(),
                 "MessageType is Invoice".to_string(),
             ]],
-            ..DeadMessage::default()
+            ..XmipDeadMessage::default()
         };
         let text = toml::to_string(&written).expect("written");
-        let read: DeadMessage = toml::from_str(&text).expect("read");
+        let read: XmipDeadMessage = toml::from_str(&text).expect("read");
         assert_eq!(read, written);
     }
 }

@@ -11,7 +11,7 @@ use action::{NODE, RECEIVE_LOCATION, SEND_PORT, STAGE, WORK_PROCESS};
 use node::Scope;
 use node::artifact::{self, ArtifactKind};
 
-use crate::{DeadMessage, EventSubscription, FailedMessage, Subscription};
+use crate::{EventSubscription, Subscription, XmipDeadMessage, XmipFailedMessage};
 
 /// The type of what takes work at `scope`, read by its place beneath its
 /// node: the node itself; a stage whole, where it begins,
@@ -46,7 +46,7 @@ pub fn held(scope: &str) -> Option<&'static ObjectType> {
 
 /// A Message in a Dead Message Queue: a Message no Subscription matched,
 /// so with no Journey.
-impl Actionable for DeadMessage {
+impl Actionable for XmipDeadMessage {
     const TYPE: &'static ObjectType = &MESSAGE;
 
     fn key(&self) -> String {
@@ -60,7 +60,7 @@ impl Actionable for DeadMessage {
 
 /// A Message that failed, by its Journey: the Journey waits Failed in its
 /// queue (ADR-0013).
-impl Actionable for FailedMessage {
+impl Actionable for XmipFailedMessage {
     const TYPE: &'static ObjectType = &JOURNEY;
 
     fn key(&self) -> String {
@@ -119,18 +119,18 @@ mod tests {
             Err("already paused".to_string())
         );
         assert_eq!(subscription.key(), "edi");
-        let failed = FailedMessage {
+        let failed = XmipFailedMessage {
             journey: "j-1".to_string(),
-            ..FailedMessage::default()
+            ..XmipFailedMessage::default()
         };
         assert_eq!(
             (failed.key(), failed.state()),
             ("j-1".to_string(), "Failed".to_string())
         );
         assert_eq!(failed.applies(&JOURNEY.actions[0]), Ok(()));
-        let dead = DeadMessage {
+        let dead = XmipDeadMessage {
             message: "m-1".to_string(),
-            ..DeadMessage::default()
+            ..XmipDeadMessage::default()
         };
         assert_eq!(dead.applies(&MESSAGE.actions[0]), Ok(()));
         let event = EventSubscription {

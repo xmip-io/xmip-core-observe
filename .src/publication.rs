@@ -35,9 +35,9 @@ use std::io;
 use std::path::Path;
 
 use crate::crossing::Crossing;
-use crate::dead_message::DeadMessage;
+use crate::dead_message::XmipDeadMessage;
 use crate::event_subscription::EventSubscription;
-use crate::failed_message::FailedMessages;
+use crate::failed_message::XmipFailedMessages;
 use crate::naming::Naming;
 use crate::run::Run;
 use crate::snapshot::{Count, HealthRecord, Snapshot};
@@ -76,10 +76,10 @@ pub struct Publication {
     /// The members the nodes beneath `node` do not hear now.
     pub unheard: Vec<Unheard>,
     /// What the Dead Message Queues of the nodes beneath `node` keep.
-    pub dead_messages: Vec<DeadMessage>,
+    pub dead_messages: Vec<XmipDeadMessage>,
     /// The Messages that failed at the Send Ports of the nodes beneath
     /// `node`: how many at each, and the oldest.
-    pub failed_messages: Vec<FailedMessages>,
+    pub failed_messages: Vec<XmipFailedMessages>,
     /// The Instances of each Work Process the nodes beneath `node` run: the
     /// newest of each, and the Messages that failed in its queue.
     pub work_process_instances: Vec<WorkProcessInstances>,

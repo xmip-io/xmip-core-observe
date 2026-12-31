@@ -36,7 +36,7 @@
 use node::ArtifactKind;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::failed_message::FailedMessage;
+use crate::failed_message::XmipFailedMessage;
 
 /// What an Instance is a run of: Xmip's own Definitions an Instance is
 /// listed for, a closed set. A word no kind is called reads as a Work
@@ -143,7 +143,7 @@ pub struct WorkProcessInstances {
     pub failed_count: u64,
     /// The oldest of them, oldest first, each by its Journey.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub failed: Vec<FailedMessage>,
+    pub failed: Vec<XmipFailedMessage>,
 }
 
 /// One Instance of a Work Process.
@@ -298,7 +298,7 @@ mod tests {
             port: String::new(),
             instances: vec![instance("i-1", 5)],
             failed_count: 1,
-            failed: vec![FailedMessage {
+            failed: vec![XmipFailedMessage {
                 journey: "j-2".to_string(),
                 sequence: 4,
                 reason: "Order in parts threw offline: the unit".to_string(),

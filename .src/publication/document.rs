@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize, Serializer};
 use super::Publication;
 use crate::counted::Counted;
 use crate::crossing::Crossing;
-use crate::dead_message::DeadMessage;
+use crate::dead_message::XmipDeadMessage;
 use crate::event_subscription::EventSubscription;
-use crate::failed_message::FailedMessages;
+use crate::failed_message::XmipFailedMessages;
 use crate::naming::Naming;
 use crate::run::Run;
 use crate::snapshot::{Count, HealthRecord};
@@ -34,9 +34,9 @@ pub(super) struct View<'a> {
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     unheard: &'a [Unheard],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    dead_messages: &'a [DeadMessage],
+    dead_messages: &'a [XmipDeadMessage],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    failed_messages: &'a [FailedMessages],
+    failed_messages: &'a [XmipFailedMessages],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     work_process_instances: &'a [WorkProcessInstances],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -130,9 +130,9 @@ pub(super) struct Document {
     #[serde(default)]
     unheard: Vec<Unheard>,
     #[serde(default)]
-    dead_messages: Vec<DeadMessage>,
+    dead_messages: Vec<XmipDeadMessage>,
     #[serde(default)]
-    failed_messages: Vec<FailedMessages>,
+    failed_messages: Vec<XmipFailedMessages>,
     #[serde(default)]
     work_process_instances: Vec<WorkProcessInstances>,
     #[serde(default)]

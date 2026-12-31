@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 /// The Messages that failed at one node's Send Port, as published.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FailedMessages {
+pub struct XmipFailedMessages {
     /// The node that sends the Port: `xmip:///<cluster>/node/<name>`.
     #[serde(default)]
     pub node: String,
@@ -39,7 +39,7 @@ pub struct FailedMessages {
     pub blocked: bool,
     /// The oldest of them, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub messages: Vec<FailedMessage>,
+    pub messages: Vec<XmipFailedMessage>,
     /// The last Message that failed at the Port since the node started, and
     /// why: history, which may since have been resumed or dismissed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,7 +59,7 @@ pub struct LastFailure {
 
 /// One Message that failed, waiting for an operator.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FailedMessage {
+pub struct XmipFailedMessage {
     /// Its Journey, by its identifier: what Resume and Dismiss name.
     #[serde(default)]
     pub journey: String,
@@ -78,12 +78,12 @@ mod tests {
 
     #[test]
     fn the_failed_messages_of_a_send_port_read_back_as_written() {
-        let written = FailedMessages {
+        let written = XmipFailedMessages {
             node: test_cluster().node_scope(0),
             send_port: "Out".to_string(),
             count: 2,
             blocked: true,
-            messages: vec![FailedMessage {
+            messages: vec![XmipFailedMessage {
                 journey: "0199a000-0000-7000-8000-000000000001".to_string(),
                 sequence: 4,
                 reason: "Out: the far end refused it".to_string(),
@@ -94,24 +94,24 @@ mod tests {
             }),
         };
         let text = toml::to_string(&written).expect("written");
-        let read: FailedMessages = toml::from_str(&text).expect("read");
+        let read: XmipFailedMessages = toml::from_str(&text).expect("read");
         assert_eq!(read, written);
     }
 
     #[test]
     fn none_now_is_said_apart_from_the_last_that_failed() {
-        let written = FailedMessages {
+        let written = XmipFailedMessages {
             node: test_cluster().node_scope(0),
             send_port: "Out".to_string(),
             last_failure: Some(LastFailure {
                 journey: "0199a000-0000-7000-8000-000000000009".to_string(),
                 reason: "dismissed since".to_string(),
             }),
-            ..FailedMessages::default()
+            ..XmipFailedMessages::default()
         };
         let text = toml::to_string(&written).expect("written");
         assert!(text.contains("count = 0"), "{text}");
-        let read: FailedMessages = toml::from_str(&text).expect("read");
+        let read: XmipFailedMessages = toml::from_str(&text).expect("read");
         assert_eq!((read.count, read.blocked), (0, false));
         assert_eq!(read, written);
     }

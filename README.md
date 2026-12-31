@@ -167,15 +167,15 @@ it holds; ADR-0013, amendment 2026-09-30), kept by node and name
 hubs hold (`EventSubscription`; ADR-0065, amendment 2026-09-29), kept by node
 and number (`Snapshot::record_event_subscription`). Both say active or
 paused in `PauseState`'s words. It carries too the oldest Messages each
-node's Dead Message Queue keeps (`DeadMessage`: node, Message, place, Receive
+node's Dead Message Queue keeps (`XmipDeadMessage`: node, Message, place, Receive
 Location, time, gate verdicts, promoted properties and every Subscription's
 decline; ADR-0052, amendment 2026-10-01), kept by node and place
 (`Snapshot::record_dead_message`), as `[[dead_messages]]`; and, for every
 Send Port a node sends, the Messages that failed waiting in its queue now —
 how many, zero where none, whether one blocks its sequence, and the oldest
 with why — apart from the last that failed there since the node started,
-which is history (`FailedMessages`: node, Send Port, `count`, `blocked`, each
-`FailedMessage`'s identifier, place and reason, and `last_failure`;
+which is history (`XmipFailedMessages`: node, Send Port, `count`, `blocked`, each
+`XmipFailedMessage`'s identifier, place and reason, and `last_failure`;
 `runtime-model.md` section 13), kept by node and Port
 (`Snapshot::record_failed_messages`), as `[[failed_messages]]`; and, for
 every Work Process a node runs, its newest Instances — each running,

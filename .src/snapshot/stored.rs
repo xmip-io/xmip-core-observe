@@ -8,8 +8,8 @@
 use super::Snapshot;
 use super::kept::ByKey;
 use crate::crossing::Crossing;
-use crate::dead_message::DeadMessage;
-use crate::failed_message::FailedMessages;
+use crate::dead_message::XmipDeadMessage;
+use crate::failed_message::XmipFailedMessages;
 use crate::work_process_instance::WorkProcessInstances;
 
 impl Snapshot {
@@ -29,25 +29,25 @@ impl Snapshot {
     }
     /// Record one Message a node's Dead Message Queue keeps. Replaces what
     /// was there for that node and place.
-    pub fn record_dead_message(&mut self, dead: DeadMessage) {
+    pub fn record_dead_message(&mut self, dead: XmipDeadMessage) {
         self.dead_messages.replace(ByKey(dead));
     }
 
     /// Every Message the nodes' Dead Message Queues keep, by node and place:
     /// oldest first on each node.
-    pub fn dead_messages(&self) -> impl Iterator<Item = &DeadMessage> {
+    pub fn dead_messages(&self) -> impl Iterator<Item = &XmipDeadMessage> {
         self.dead_messages.iter().map(|kept| &kept.0)
     }
 
     /// Record the Messages that failed at one node's Send Port. Replaces
     /// what was there for that node and Port.
-    pub fn record_failed_messages(&mut self, failed: FailedMessages) {
+    pub fn record_failed_messages(&mut self, failed: XmipFailedMessages) {
         self.failed_messages.replace(ByKey(failed));
     }
 
     /// The Messages that failed at every node's Send Ports, by node and
     /// Port.
-    pub fn failed_messages(&self) -> impl Iterator<Item = &FailedMessages> {
+    pub fn failed_messages(&self) -> impl Iterator<Item = &XmipFailedMessages> {
         self.failed_messages.iter().map(|kept| &kept.0)
     }
 

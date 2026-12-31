@@ -14,9 +14,9 @@ use std::cmp::Ordering;
 
 use super::{Count, HealthRecord};
 use crate::crossing::Crossing;
-use crate::dead_message::DeadMessage;
+use crate::dead_message::XmipDeadMessage;
 use crate::event_subscription::EventSubscription;
-use crate::failed_message::FailedMessages;
+use crate::failed_message::XmipFailedMessages;
 use crate::subscription::Subscription;
 use crate::unheard::Unheard;
 use crate::work_process_instance::{InstanceKind, WorkProcessInstances};
@@ -82,7 +82,7 @@ impl Keyed for Unheard {
     }
 }
 
-impl Keyed for DeadMessage {
+impl Keyed for XmipDeadMessage {
     type Key<'a> = (&'a str, u64);
 
     fn key(&self) -> Self::Key<'_> {
@@ -90,7 +90,7 @@ impl Keyed for DeadMessage {
     }
 }
 
-impl Keyed for FailedMessages {
+impl Keyed for XmipFailedMessages {
     type Key<'a> = (&'a str, &'a str);
 
     fn key(&self) -> Self::Key<'_> {

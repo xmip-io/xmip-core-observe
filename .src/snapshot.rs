@@ -26,9 +26,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::counted::Counted;
 use crate::crossing::Crossing;
-use crate::dead_message::DeadMessage;
+use crate::dead_message::XmipDeadMessage;
 use crate::event_subscription::EventSubscription;
-use crate::failed_message::FailedMessages;
+use crate::failed_message::XmipFailedMessages;
 use crate::health::{Health, Standing};
 use crate::subscription::Subscription;
 use crate::unheard::Unheard;
@@ -105,10 +105,10 @@ pub struct Snapshot {
     unheard: BTreeSet<ByKey<Unheard>>,
     /// What each node's Dead Message Queue keeps, by node and place
     /// (ADR-0052, amendment 2026-10-01).
-    dead_messages: BTreeSet<ByKey<DeadMessage>>,
+    dead_messages: BTreeSet<ByKey<XmipDeadMessage>>,
     /// The Messages that failed at each node's Send Port, by node and Port
     /// (`runtime-model.md` section 13).
-    failed_messages: BTreeSet<ByKey<FailedMessages>>,
+    failed_messages: BTreeSet<ByKey<XmipFailedMessages>>,
     /// Each node's Instances, by node, kind and Definition: its Work
     /// Processes', its Receive Locations' and its Send Locations'.
     work_process_instances: BTreeSet<ByKey<WorkProcessInstances>>,
@@ -483,17 +483,17 @@ mod tests {
         from.record_health(health(&a, Health::Done, 70));
         from.record_count(count(&at("ReceiveLocation/b"), 3));
         from.pause(&a, "alice", 2_000);
-        from.record_dead_message(DeadMessage {
+        from.record_dead_message(XmipDeadMessage {
             node: node.clone(),
             message: "m-1".into(),
             sequence: 1,
-            ..DeadMessage::default()
+            ..XmipDeadMessage::default()
         });
-        from.record_failed_messages(FailedMessages {
+        from.record_failed_messages(XmipFailedMessages {
             node: node.clone(),
             send_port: "Invoices".into(),
             count: 2,
-            ..FailedMessages::default()
+            ..XmipFailedMessages::default()
         });
         from.record_work_process_instances(WorkProcessInstances {
             node: node.clone(),
