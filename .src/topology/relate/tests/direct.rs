@@ -20,7 +20,7 @@ fn send_subscriptions_draw_conditional_bypasses_even_with_processing_members() {
             node: format!("{root}/node/{receive}"),
             name: name.to_string(),
             application: "Conditional routing".to_string(),
-            filter: "Kind = 'direct'".to_string(),
+            filter: "message.Kind == \"direct\"".to_string(),
             destination_nodes: Some(if ports.is_empty() {
                 Vec::new()
             } else {
@@ -41,7 +41,7 @@ fn send_subscriptions_draw_conditional_bypasses_even_with_processing_members() {
         .collect();
     assert_eq!(bypass.len(), 1);
     assert!(bypass[0].evidence.contains("no Work Process required"));
-    assert!(bypass[0].evidence.contains("Kind = 'direct'"));
+    assert!(bypass[0].evidence.contains("message.Kind == \"direct\""));
     assert_eq!(bypass[0].origin, Origin::Configured);
     assert_eq!(bypass[0].volume, 0, "configuration invents no traffic");
     assert!(!bypass[0].evidence.contains(" / process "));

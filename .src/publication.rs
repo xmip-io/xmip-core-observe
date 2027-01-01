@@ -409,7 +409,7 @@ mod tests {
             node: cluster.node_scope(1),
             name: "structured".to_string(),
             application: "RoundTrip".to_string(),
-            filter: "MessageType = 'json'".to_string(),
+            filter: "message.MessageType == \"json\"".to_string(),
             state: crate::PauseState::Paused,
             by: "alice".to_string(),
             held: 4,
